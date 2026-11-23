@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [1.6.3]
 
 ### Added
+- Settings → Appearance: "Type and priority as icons" (off by default) shows only the icon in the work-package list's Type and Priority columns, with the name on hover, and narrows both columns to fit (headed "T" and "P"), in Jira style and iOS style.
+- Settings → Appearance: "Labels as tags" (on by default) shows the comma-separated Label field as one tag per label in the work-package list and the Details sidebar, in Jira style and iOS style.
 - iOS style: each row of Child work items ends in a small trash button that deletes the child after an iOS-style confirmation; a child that isn't a Task asks a second time, since deleting it also deletes the work packages under it. Shown only for children you are allowed to delete.
 - iOS style: Child work items can be reordered by dragging the grip at the end of each row (or, with the grip focused, the up and down arrow keys). OpenProject keeps no order among children, so the order is saved in this browser only; new children are added at the end.
 - Child work items (Jira style and iOS style): while the children load, a skeleton of the section — its heading, bar and three placeholder rows — holds their place, so the page no longer jumps when they appear. A quick load shows no flash of it, and a refresh after an edit keeps the current rows up.

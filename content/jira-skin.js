@@ -97,6 +97,19 @@ const CFG_FILES_ON = '__blm_file_cards';
 const FILES_CLASS  = 'blm-files';
 let filesEnabled = true;
 
+// "Type and priority as icons": the list's Type and Priority cells show only their
+// icon, the name as a tooltip. Jira style and iOS; off by default.
+const CFG_ICON_ONLY   = '__blm_icon_only';
+const ICON_ONLY_CLASS = 'blm-icon-only';
+let iconOnly = false;
+let iconCellsTitled = false;
+
+// "Labels as tags": the Label field's comma-separated text as one tag per label,
+// in the list and the Details sidebar. Jira style and iOS; on by default.
+const CFG_LABEL_TAGS = '__blm_label_tags';
+let labelTags = true;
+let labelTagsDrawn = false;
+
 // ─── Cell classification ────────────────────────────────────────────────────────
 
 const DONE_STATUSES = new Set(['resolved', 'closed', 'done', 'rejected']);
@@ -293,6 +306,81 @@ function titleSubjects() {
     cell.title = text;
     cell.dataset.blmTitled = '1';
   }
+}
+
+/** With "Type and priority as icons" the names are hidden, so they go on the
+ *  cells as tooltips. */
+function titleIconCells() {
+  iconCellsTitled = true;
+  for (const cell of document.querySelectorAll('.work-package-table td:is(.type, .priority)')) {
+    const text = cell.textContent.trim();
+    if (!text || cell.title === text) continue;
+    cell.title = text;
+    cell.dataset.blmTitled = '1';
+  }
+}
+
+function untitleIconCells() {
+  iconCellsTitled = false;
+  for (const cell of document.querySelectorAll('.work-package-table td:is(.type, .priority)[data-blm-titled]')) {
+    cell.removeAttribute('title');
+    delete cell.dataset.blmTitled;
+  }
+  shortenIconHeads(false);
+}
+
+/** With only icons in them, the Type and Priority columns are as wide as their
+ *  headings, so those become "T" and "P", as in Jira's issue list; the full name
+ *  goes on the heading as a tooltip. `false` puts the names back. */
+const ICON_HEADS = { type: 'T', priority: 'P' };
+function shortenIconHeads(on) {
+  for (const [col, short] of Object.entries(ICON_HEADS)) {
+    for (const link of document.querySelectorAll(`.work-package-table a#${col}`)) {
+      const node = headTextNode(link);
+      const th = link.closest('th');
+      if (on) {
+        if (!node || node.data.trim() === short) continue;
+        if (!link.dataset.blmHead) link.dataset.blmHead = node.data;
+        node.data = short;
+        if (th && !th.title) { th.title = link.dataset.blmHead.trim(); th.dataset.blmTitled = '1'; }
+      } else if (link.dataset.blmHead) {
+        if (node) node.data = link.dataset.blmHead;
+        delete link.dataset.blmHead;
+        if (th?.dataset.blmTitled) { th.removeAttribute('title'); delete th.dataset.blmTitled; }
+      }
+    }
+  }
+}
+
+/** "a, b, c" in a Label field becomes a tag per label, appended to the field so
+ *  clicking still edits it; CSS hides OpenProject's own text, which screen
+ *  readers keep reading (the tags are aria-hidden). */
+function renderLabelTags() {
+  labelTagsDrawn = true;
+  for (const field of document.querySelectorAll(
+    `.work-package-table td.${LABEL_FIELD} .inline-edit--display-field, :is(.work-packages--details, .work-packages--show-view) .inline-edit--display-field.${LABEL_FIELD}`
+  )) {
+    let tags = field.querySelector(':scope > .blm-label-tags');
+    const text = [...field.childNodes].filter(n => n !== tags).map(n => n.textContent).join('');
+    const names = text.split(',').map(s => s.trim()).filter(s => s && !/^[-–—]$/.test(s));
+    if (!names.length || field.classList.contains('-placeholder')) { tags?.remove(); continue; }
+    const key = names.join('\n');
+    if (tags?.dataset.labels === key) continue;
+    if (!tags) {
+      tags = document.createElement('span');
+      tags.className = 'blm-label-tags';
+      tags.setAttribute('aria-hidden', 'true');
+      field.append(tags);
+    }
+    tags.dataset.labels = key;
+    tags.replaceChildren(...names.map(name =>
+      Object.assign(document.createElement('span'), { className: 'blm-label-tag', textContent: name })));
+  }
+}
+
+function removeLabelTags() {
+  labelTagsDrawn = false;
+  document.querySelectorAll('.blm-label-tags').forEach(el => el.remove());
 }
 
 // Idempotent: a second pass over the same rows changes nothing, so the
@@ -892,6 +980,40 @@ html.${WP_CLASS} .work-package-table td.spentTime a { color: var(--jx-link); }
 /* Type: icon + plain label, replacing the coloured upper-case text */
 html.${WP_CLASS} .work-package-table td.type * {
   text-transform: none; font-weight: 400; letter-spacing: 0;
+}
+
+/* "Type and priority as icons": every text in the cell but the icon is hidden, the
+   cell's tooltip carries the name. Not while the cell is being edited (ng-select). */
+html.${WP_CLASS}.blm-icon-only .work-package-table td:is(.type, .priority):has(.blm-jx-icon):not(:has(ng-select)),
+html.${WP_CLASS}.blm-icon-only .work-package-table td:is(.type, .priority):has(.blm-jx-icon):not(:has(ng-select)) * {
+  font-size: 0 !important;
+}
+html.${WP_CLASS}.blm-icon-only .work-package-table td:is(.type, .priority) .blm-jx-icon { margin-right: 0; vertical-align: middle; }
+/* Their headings ("T", "P") would still hold the columns at ~74 px: OpenProject's
+   sort header has a 40 px minimum, 12 px of padding and the "Open menu" arrow (the
+   menu still opens from a click on the heading). Header cells carry no column
+   class, so they are found by their sort link's id. */
+:is(html.${WP_CLASS}, html.${IOS_WP_CLASS}).blm-icon-only .work-package-table thead th:has(a:is(#type, #priority)) .generic-table--sort-header-outer { padding-right: 0 !important; }
+:is(html.${WP_CLASS}, html.${IOS_WP_CLASS}).blm-icon-only .work-package-table thead th:has(a:is(#type, #priority)) .generic-table--sort-header { min-width: 0 !important; }
+:is(html.${WP_CLASS}, html.${IOS_WP_CLASS}).blm-icon-only .work-package-table thead th:has(a:is(#type, #priority)) op-icon { display: none !important; }
+/* When the icon sits in front of the editable field rather than inside it, the
+   (now empty) field is laid over the icon so clicking the icon still edits. */
+html.${WP_CLASS}.blm-icon-only .work-package-table td:is(.type, .priority) .blm-jx-icon + .inline-edit--display-field {
+  display: inline-block !important; position: relative; box-sizing: border-box;
+  width: 16px; min-width: 0; height: 16px; margin-left: -16px; padding: 0 !important; vertical-align: middle;
+}
+
+/* "Labels as tags": one grey tag per label in place of "a, b, c" */
+html.${WP_CLASS} .inline-edit--display-field:has(> .blm-label-tags),
+html.${WP_CLASS} .inline-edit--display-field:has(> .blm-label-tags) > :not(.blm-label-tags) { font-size: 0 !important; }
+html.${WP_CLASS} .blm-label-tags {
+  display: inline-flex; flex-wrap: wrap; gap: 4px; max-width: 100%; vertical-align: middle;
+}
+html.${WP_CLASS} .work-package-table .blm-label-tags { flex-wrap: nowrap; overflow: hidden; }
+html.${WP_CLASS} .blm-label-tag {
+  flex: none; padding: 0 6px; border-radius: var(--jx-radius);
+  background: var(--jx-todo-bg); color: var(--jx-text) !important;
+  font: 500 12px/20px var(--jx-font) !important; white-space: nowrap;
 }
 
 /* Icons (type and priority), inserted before the cell text */
@@ -4830,6 +4952,7 @@ function applyClasses() {
   root.classList.toggle(AS_CLASS, assignEnabled && onWorkPackagePage());
   root.classList.toggle(ACT_CLASS, activityEnabled && onWorkPackagePage());
   root.classList.toggle(FILES_CLASS, filesEnabled && onWorkPackagePage());
+  root.classList.toggle(ICON_ONLY_CLASS, iconOnly);
   if (anyEnabled() || animationEnabled || styleEls) ensureStyle();
 }
 
@@ -4924,6 +5047,9 @@ function schedule() {
     frame = 0;
     applyClasses();
     if (iosLaidOut && !layoutOn()) { iosLaidOut = false; undoLayout(); }
+    const skinnedWp = layoutOn() && onWorkPackagePage() && !!document.body;
+    if (labelTags && skinnedWp) renderLabelTags(); else if (labelTagsDrawn) removeLabelTags();
+    if (iconOnly && skinnedWp) { titleIconCells(); shortenIconHeads(true); } else if (iconCellsTitled) untitleIconCells();
     if (!anyEnabled() || !document.body) { syncJump(); return; }
     if (skinEnabled || document.documentElement.classList.contains(MOTION_CLASS)) animateTabSwitch();
     if (skinEnabled) renderTimeLog();
@@ -4985,7 +5111,9 @@ function disableAssign() {
 // Runs at document_start: applied before the first paint so the header never
 // flashes OpenProject blue, then corrected once the stored switch is read.
 applyClasses();
-chrome.storage.local.get([CFG_JIRA_SKIN, CFG_CHILD_ASSIGN, CFG_ACTIVITY_ON, CFG_FILES_ON, CFG_THEME, CFG_ANIMATION, CFG_QUOTE]).then(s => {
+chrome.storage.local.get([CFG_JIRA_SKIN, CFG_CHILD_ASSIGN, CFG_ACTIVITY_ON, CFG_FILES_ON, CFG_THEME, CFG_ANIMATION, CFG_QUOTE, CFG_ICON_ONLY, CFG_LABEL_TAGS]).then(s => {
+  iconOnly  = s[CFG_ICON_ONLY] ?? false;
+  labelTags = s[CFG_LABEL_TAGS] ?? true;
   quoteEnabled = s[CFG_QUOTE] ?? true;
   if (!quoteEnabled) disableQuote();
   animationEnabled = s[CFG_ANIMATION] ?? true;
@@ -5013,6 +5141,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if (!quoteEnabled) disableQuote();
   }
   if (CFG_ANIMATION in changes) animationEnabled = changes[CFG_ANIMATION].newValue ?? true;
+  if (CFG_ICON_ONLY in changes) iconOnly = changes[CFG_ICON_ONLY].newValue ?? false;
+  if (CFG_LABEL_TAGS in changes) labelTags = changes[CFG_LABEL_TAGS].newValue ?? true;
   if (CFG_JIRA_SKIN in changes) {
     skinEnabled = changes[CFG_JIRA_SKIN].newValue ?? true;
     cacheSkin(skinEnabled);
