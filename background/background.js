@@ -98,6 +98,9 @@ function msUntilNextIctDay() {
 
 // Key prefix for per-snapshot status-change detail (stored separately to keep core snapshots lean).
 const DETAIL_PREFIX = '__blm_sc__';
+// Key prefix for each day's story list ({id, subject, status, points, type} of every story in the
+// version at the end of that day); the viewer's Progress tab groups it by status bucket.
+const STORIES_PREFIX = '__blm_ss__';
 
 /**
  * Writes a snapshot. The core key holds lightweight chart/table data.
@@ -110,7 +113,7 @@ const DETAIL_PREFIX = '__blm_sc__';
  * Returns true when the core snapshot was written.
  */
 async function saveSnapshot(storageKey, versionName, statuses, source = 'api', meta = {}) {
-  const { statusChanges, ...coreMeta } = meta;
+  const { statusChanges, storyStates, ...coreMeta } = meta;
 
   const stored   = await chrome.storage.local.get(storageKey);
   const existing = stored[storageKey];
@@ -131,6 +134,9 @@ async function saveSnapshot(storageKey, versionName, statuses, source = 'api', m
   const detailKey = DETAIL_PREFIX + storageKey;
   if (statusChanges !== undefined) {
     await chrome.storage.local.set({ [detailKey]: statusChanges });
+  }
+  if (storyStates !== undefined) {
+    await chrome.storage.local.set({ [STORIES_PREFIX + storageKey]: storyStates });
   }
 
   return true;
@@ -154,7 +160,7 @@ async function refreshVersionDates(v) {
     const oldFirst = v.startDate && `${v.startDate}__${v.versionName}`;
     if (oldFirst && startDate && startDate !== v.startDate) {
       const snap = (await chrome.storage.local.get(oldFirst))[oldFirst];
-      if (snap?.source !== 'csv') await chrome.storage.local.remove([oldFirst, DETAIL_PREFIX + oldFirst]);
+      if (snap?.source !== 'csv') await chrome.storage.local.remove([oldFirst, DETAIL_PREFIX + oldFirst, STORIES_PREFIX + oldFirst]);
     }
     v.startDate = startDate ?? v.startDate;
     v.endDate   = endDate   ?? v.endDate;
@@ -420,7 +426,7 @@ async function finishLookBack(versionName, found) {
   const drop = [];
   for (const [key, snap] of Object.entries(all)) {
     if (!/^\d{4}-\d{2}-\d{2}__/.test(key) || versionOfSnapshotKey(key) !== versionName) continue;
-    if (snap?.source !== 'csv' && snap?.source !== 'json') drop.push(key, DETAIL_PREFIX + key);
+    if (snap?.source !== 'csv' && snap?.source !== 'json') drop.push(key, DETAIL_PREFIX + key, STORIES_PREFIX + key);
   }
   if (drop.length) await chrome.storage.local.remove(drop);
   return true;
@@ -457,7 +463,7 @@ async function migrateToEndOfDay() {
   for (const [key, snap] of Object.entries(all)) {
     if (!/^\d{4}-\d{2}-\d{2}__/.test(key) || !tracked.has(versionOfSnapshotKey(key))) continue;
     if (snap?.source === 'csv' || snap?.source === 'json') continue;
-    drop.push(key, DETAIL_PREFIX + key);
+    drop.push(key, DETAIL_PREFIX + key, STORIES_PREFIX + key);
   }
   if (drop.length) await chrome.storage.local.remove(drop);
   await chrome.storage.local.set({ [SNAPSHOT_MODE_KEY]: SNAPSHOT_MODE });
@@ -507,7 +513,7 @@ async function syncTracked() {
       if (existing?.backlogVersion && existing.source !== 'api') { skipped++; continue; }
 
       try {
-        const wps      = (await fetchWorkPackagesByVersion(v.projectId, v.versionId)).filter(w => wpIncluded(w, settings));
+        const wps = (await fetchWorkPackagesByVersion(v.projectId, v.versionId)).filter(w => wpIncluded(w, settings));
         if (!wps.length) continue;
         // Scope changed since the last sync (a story joined or left, or its points
         // changed): replay today, so the chart can name the stories behind it.
@@ -522,6 +528,8 @@ async function syncTracked() {
         // Same scope: today's moved-in / moved-out / points detail still holds, keep it
         const { movedIn, movedOut, pointsChanged } = existing ?? {};
         const meta = Object.fromEntries(Object.entries({ movedIn, movedOut, pointsChanged }).filter(([, x]) => x));
+        meta.storyStates = wps
+          .map(wp => storyEntry(wp, wp._links?.status?.title ?? 'Unknown', typeof wp.storyPoints === 'number' ? wp.storyPoints : 0));
         if (await saveSnapshot(key, v.versionName, statuses, 'api', meta)) {
           saved++;
           // This light sync doesn't replay activity, so a burn detail computed for an
@@ -562,8 +570,27 @@ function wpIncluded(wp, settings) {
   return !(settings.excludeTypes ?? []).some(t => t.trim().toLowerCase() === type);
 }
 
+/** One entry of a day's story list (`__blm_ss__`): the story with its status and points as of that day. */
+function storyEntry(wp, status, points) {
+  return { id: wp.id, subject: wp.subject ?? `#${wp.id}`, status, points, type: wp._links?.type?.title ?? '' };
+}
+
 function normalizeVer(name) {
   return String(name ?? '').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The status a "Status changed from X to Y" line moved away from. A status name can itself contain
+ * " to " ("Ready to test"), so the first " to " is not always the split: we roll back from the
+ * present, so Y is the status we are in right now, and the split is where the text after it equals
+ * that. `lazyFrom` (text up to the first " to ") is the fallback when nothing matches.
+ */
+function statusBefore(raw, currentStatus, lazyFrom) {
+  const rest = /^Status\s+changed\s+from\s+(.+)$/i.exec(raw)?.[1] ?? '';
+  const cur  = String(currentStatus ?? '').trim().toLowerCase();
+  for (const x of rest.matchAll(/\s+to\s+/gi))
+    if (rest.slice(x.index + x[0].length).trim().toLowerCase() === cur) return rest.slice(0, x.index).trim();
+  return lazyFrom;
 }
 
 /**
@@ -585,7 +612,7 @@ function wpRawStateAtDate(wp, activities, targetDateStr) {
     for (const d of act.details ?? []) {
       const raw = (d.raw ?? '').trim();
       let m;
-      if      ((m = RE_STATUS_CHANGED.exec(raw)))  { status  = m[1].trim(); }
+      if      ((m = RE_STATUS_CHANGED.exec(raw)))  { status  = statusBefore(raw, status, m[1].trim()); }
       else if (RE_STATUS_SET.exec(raw))             { status  = 'Unknown'; }
       else if ((m = RE_POINTS_CHANGED.exec(raw)))  { points  = parseFloat(m[1]); }
       else if (RE_POINTS_SET.exec(raw))             { points  = 0; }
@@ -655,7 +682,7 @@ async function batchFetchActivities(wpIds, batchSize = 10, onProgress) {
  */
 async function rebuildVersionDays(v, settings, dates, firstDate, today) {
   let saved = 0;
-  const current    = (await fetchWorkPackagesByVersion(v.projectId, v.versionId)).filter(w => wpIncluded(w, settings));
+  const current = (await fetchWorkPackagesByVersion(v.projectId, v.versionId)).filter(w => wpIncluded(w, settings));
   if (!current.length) return 0;
 
   // Fold in stories that have LEFT the version.  The by-version fetch only sees
@@ -698,6 +725,7 @@ async function rebuildVersionDays(v, settings, dates, firstDate, today) {
     const movedIn       = [];
     const pointsChanged = [];
     const statusChanges = [];   // WPs that changed status while staying in the version
+    const storyStates   = [];   // every story in the version at the end of the day
 
     for (let i = 0; i < wps.length; i++) {
       const wp   = wps[i];
@@ -705,7 +733,10 @@ async function rebuildVersionDays(v, settings, dates, firstDate, today) {
 
       const curr  = wpRawStateAtDate(wp, acts, date);
       const inNow = curr?.version === normTarget;
-      if (inNow) states.push({ status: curr.status, points: curr.points });
+      if (inNow) {
+        states.push({ status: curr.status, points: curr.points });
+        storyStates.push(storyEntry(wp, curr.status, curr.points));
+      }
 
       if (prevDate) {
         const prev   = wpRawStateAtDate(wp, acts, prevDate);
@@ -734,6 +765,7 @@ async function rebuildVersionDays(v, settings, dates, firstDate, today) {
     // Always include statusChanges (even []) so the detail key is written and
     // showBurnedDetail can distinguish "tracking ran, nothing burned" from "never tracked".
     meta.statusChanges = statusChanges;
+    meta.storyStates   = storyStates;
     // Today hasn't ended: it stays a live 'api' snapshot that later syncs may refresh
     const source   = date === today ? 'api' : 'reconstructed';
     if (await saveSnapshot(key, v.versionName, statuses, source, meta)) saved++;
@@ -822,8 +854,9 @@ async function cleanupExpiredSprints() {
 
   for (const key of Object.keys(all)) {
     // Day-level snapshots and their burn-detail siblings both end in "__<versionName>"
-    if (/^\d{4}-\d{2}-\d{2}__/.test(key) || key.startsWith(DETAIL_PREFIX)) {
-      const ver = versionOfSnapshotKey(key.startsWith(DETAIL_PREFIX) ? key.slice(DETAIL_PREFIX.length) : key);
+    const sibling = [DETAIL_PREFIX, STORIES_PREFIX].find(p => key.startsWith(p));
+    if (/^\d{4}-\d{2}-\d{2}__/.test(key) || sibling) {
+      const ver = versionOfSnapshotKey(sibling ? key.slice(sibling.length) : key);
       if (ver && expiredNames.has(ver)) toRemove.push(key);
     }
     // Per-version aggregates

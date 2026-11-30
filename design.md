@@ -79,7 +79,7 @@ The same layout on the page and in the drawer opened from "Show burndown chart"
 - Toolbar: Done and Days menus (the summary shows the choice in cobalt; Done holds the
   status checkboxes, Days holds "Hide first day" (the version's own first day, offered only when it is in the
   range; on by default and remembered), and the weekend days), and the
-  legend on the right; its Done chip toggles the Done line.
+  legend on the right; its Done chip toggles the Done line, and its Progress chip (`__blm_burndown_buckets`) stacks the remaining points under the Remaining line, one band per status, each named on the chart and in the legend (canvas-only colours in `getChartColors()`). Ready to test (green-teal `#3ed8a0` / `#0b8f6a`), In progress (amber `#f2b13b` / `#d98a00`) and Specified (grey `#9a9ea8` / `#7a7e87`) have set colours and sit at the bottom in that order (`PROGRESS_STAGES` in `viewer.js`); every other status follows in `statusPalette` colours.
 - Chart: full width. Each date is the start of that day; the segment to the next date
   is that day's work; a closing tick follows the last day. Today is a dashed segment to a
   hollow "now" point. The Ideal line runs from what was left at the start of the work (the
