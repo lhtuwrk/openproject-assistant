@@ -566,25 +566,6 @@
     .sw-ideal  { background: repeating-linear-gradient(90deg, var(--red) 0 4px, transparent 4px 7px); }
     .sw-buckets { background: linear-gradient(90deg, #7a7e87 0 33%, #f2c35b 33% 66%, #4cc3c9 66%); }
     .bk-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
-    .race { display: grid; gap: var(--space-xs); }
-    .race-lane { display: grid; grid-template-columns: 24px 140px 1fr 250px; align-items: center; gap: var(--space-xs); }
-    .race-opts { display: grid; gap: var(--space-xs); margin-bottom: var(--space-xs); }
-    .race-tagrow { display: flex; gap: var(--space-xs); align-items: center; flex-wrap: wrap; color: var(--text2); }
-    .race-tag { width: 140px; }
-    .race-tagrow em { color: var(--muted); font-style: normal; }
-    .race-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-    .race-stat { color: var(--text2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .race-up { color: var(--green); } .race-down { color: var(--red); }
-    .race-track { position: relative; height: 28px; border-radius: 14px; background: var(--surface2);
-      background-image: repeating-linear-gradient(90deg, var(--border) 0 1px, transparent 1px 24px); }
-    .race-runner { position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; color: #fff;
-      display: grid; place-items: center; font-size: 11px; font-weight: 700; box-shadow: 0 2px 6px var(--shadow);
-      transition: left .9s cubic-bezier(.2,.8,.2,1); }
-    .race-runner.has-photo { background-size: cover; background-position: center; background-repeat: no-repeat; border: 2px solid var(--surface); }
-    .race-note { margin-top: var(--space-xs); }
-    .race-flag { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); font-size: 14px; pointer-events: none; }
-    @media (prefers-reduced-motion: reduce) { .race-runner { transition: none; } }
-    @media (max-width: 640px) { .race-lane { grid-template-columns: 24px 90px 1fr; } .race-stat { grid-column: 2 / -1; } }
     .legend-statuses { display: contents; }
     .legend-statuses .legend-chip i { width: 12px; height: 12px; border-radius: 3px; }
     .dd-buckets { font-size: var(--text-sm); color: var(--text2); }

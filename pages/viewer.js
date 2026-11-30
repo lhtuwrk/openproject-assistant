@@ -1,5 +1,5 @@
 // viewer.js — Backlog Monitor
-import { fetchActiveProjects, fetchAllVersions, fetchMyProjectNames, fetchAssignedProjectNames, fetchUserAvatarUrl } from '../shared/api.js';
+import { fetchActiveProjects, fetchAllVersions, fetchMyProjectNames, fetchAssignedProjectNames } from '../shared/api.js';
 import { requireHost } from '../shared/config.js';
 import { sprintIndexForDate, sprintInfo } from '../shared/sprint.js';
 
@@ -1095,7 +1095,6 @@ function buildBurndownSection(version, dateMap, detailRecord = new Map(), hideFi
     tab('scope',    `Scope ${scopeEvent ? p.statusText.replace('pts', '') : '0'}`);
     tab('progress', 'Status moves');
     tab('buckets',  'Progress');
-    tab('race',     'Race 🏁');
     const sp = document.createElement('span'); sp.className = 'spacer';
     const btn = (label, title, fn) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'dd-btn'; b.textContent = label; b.title = title;
@@ -1127,7 +1126,6 @@ function buildBurndownSection(version, dateMap, detailRecord = new Map(), hideFi
     if (selTab === 'burned')     showBurnedDetail(body, version, hit, done);
     else if (selTab === 'scope') showPointDetail(body, version, hit);
     else if (selTab === 'buckets') showBucketDetail(body, version, hit, done, colorOf);
-    else if (selTab === 'race')    showRaceDetail(body, version, hit, done);
     else                         showProgressDetail(body, version, hit);
   }
 
@@ -1614,7 +1612,7 @@ async function showBucketDetail(panel, version, hit, done, colorOf) {
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // One group per status, in the chart's order from the top band down (statuses off the chart go last)
   const doneItems = [], groups = new Map();
-  for (const s of stories.filter(s => !s.task)) {   // tasks are in the list for the race only
+  for (const s of stories) {
     if (done.has(s.status)) { doneItems.push(s); continue; }
     if (!groups.has(s.status)) groups.set(s.status, { label: s.status, color: colorOf.get(s.status) ?? getChartColors().muted, items: [] });
     groups.get(s.status).items.push(s);
@@ -1635,117 +1633,6 @@ async function showBucketDetail(panel, version, hit, done, colorOf) {
   html += `<p class="dp-empty">Done: ${doneItems.length} ${doneItems.length === 1 ? 'story' : 'stories'} · ${fmtPts(donePts)} (not shown)</p>`;
   panel.innerHTML = html;
 }
-
-// ─── Assignee race ────────────────────────────────────────────────────────────
-
-const RACE_SKIP_ON_KEY  = '__blm_race_ignore_general'; // leave tagged stories out of the race (on unless switched off)
-const RACE_SKIP_TAG_KEY = '__blm_race_skip_tag';       // the label that marks a story as the whole team's
-const RACE_SKIP_TAG     = 'team-wide';                 // default label: a story owned by the whole team, like planning
-
-const oneLine = s => String(s ?? '').replace(/\s+/g, ' ').trim();
-
-/**
- * Race lanes from a day's story list: Map<name, { name, id, done, total, tasks, tasksDone, helps, helpsDone }>.
- * The story's assignee is the main figure: the story's whole points are theirs, done once the story reaches a
- * done status. A task someone else owns on that story is that person's support figure (helps / helpsDone),
- * counted apart from points. A story carrying the `skipTag` label is left out together with its tasks.
- */
-function raceLanes(items, done, skipTag = '') {
-  const lanes = new Map();
-  const lane = (name, id) => {
-    const key = oneLine(name);
-    let l = lanes.get(key);
-    if (!l) lanes.set(key, l = { name: key, id: id || '', done: 0, total: 0, tasks: 0, tasksDone: 0, helps: 0, helpsDone: 0 });
-    else if (!l.id && id) l.id = id;
-    return l;
-  };
-  const tag = oneLine(skipTag).toLowerCase();
-  const tagged = s => !!tag && (s.labels ?? []).some(x => oneLine(x).toLowerCase() === tag);
-  const skipped = new Set(items.filter(s => !s.task && tagged(s)).map(s => String(s.id)));
-  const byId = new Map(items.filter(s => !s.task).map(s => [String(s.id), s]));
-  for (const s of items) {
-    if (s.task || skipped.has(String(s.id))) continue;
-    const l = lane(s.assignee, s.assigneeId), pts = s.points || 0;
-    l.total += pts; if (done.has(s.status)) l.done += pts;
-  }
-  for (const t of items) {
-    if (!t.task || !t.parentId || skipped.has(String(t.parentId))) continue;
-    const story = byId.get(String(t.parentId));
-    if (!story) continue;
-    const owner = oneLine(t.assignee), main = oneLine(story.assignee);
-    const l = lane(owner || main, owner ? t.assigneeId : story.assigneeId);
-    const isDone = done.has(story.status) || done.has(t.status);
-    if (owner && owner !== main) { l.helps++; if (isDone) l.helpsDone++; }
-    else { l.tasks++; if (isDone) l.tasksDone++; }
-  }
-  return lanes;
-}
-
-// Just for fun: one lane per person, their avatar runs toward the flag as their own stories reach a done
-// status; the help they give on other people's stories shows beside it as a second figure.
-async function showRaceDetail(panel, version, hit, done) {
-  const key = d => `${STORIES_PREFIX}${d}__${version}`;
-  const store = await chrome.storage.local.get([key(hit.date), ...(hit.prevDate ? [key(hit.prevDate)] : []), RACE_SKIP_ON_KEY, RACE_SKIP_TAG_KEY]);
-  const items = store[key(hit.date)];
-  panel.classList.add('visible');
-  if (!items || !items.some(s => s.assignee)) {
-    panel.innerHTML = '<p class="dp-empty">⚠ No assignees recorded for this day — click ↻ Refresh to rebuild it.</p>';
-    return;
-  }
-  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const ignoring = store[RACE_SKIP_ON_KEY] !== false;
-  const tag = oneLine(store[RACE_SKIP_TAG_KEY] ?? RACE_SKIP_TAG) || RACE_SKIP_TAG;
-  const skip = ignoring ? tag : '';
-  const hasLabels = items.some(s => s.labels);
-  const matching = items.filter(s => !s.task && (s.labels ?? []).some(x => oneLine(x).toLowerCase() === tag.toLowerCase())).length;
-  const now  = raceLanes(items, done, skip);
-  const prev = store[key(hit.prevDate)] ? raceLanes(store[key(hit.prevDate)], done, skip) : null;
-  const ratio = l => l.total ? l.done / l.total : 0;
-  const lanes = [...now.values()].sort((a, b) => (!a.name - !b.name) || b.done - a.done || ratio(b) - ratio(a) || b.helpsDone - a.helpsDone);
-  const f = v => Number.isInteger(v) ? v : Math.round(v * 10) / 10;
-  const initials = n => n ? n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() : '?';
-  const hue = n => [...n].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
-  const medals = ['🥇', '🥈', '🥉'];
-  let place = 0;
-
-  const hint = !hasLabels ? ' — this day has no labels recorded, click ↻ Refresh' : ` — ${matching} ${matching === 1 ? 'story' : 'stories'} tagged`;
-  panel.innerHTML = `<div class="race-opts"><label><input type="checkbox" class="race-ignore"${ignoring ? ' checked' : ''}> Leave out team-wide stories</label>`
-    + `<label class="race-tagrow">Tag <input type="text" class="race-tag" value="${esc(tag)}" maxlength="40" spellcheck="false"><em>${esc(hint)}</em></label>`
-    + '<p class="dp-empty">A story with this label belongs to the whole team (planning, retro…), not one person, so it and its tasks stay out of the race.</p></div>'
-    + `<div class="race">${lanes.map(l => {
-      const medal = l.name && l.done > 0 && place < 3 ? medals[place++] : '';
-      const gain = prev && prev.has(l.name) ? l.done - prev.get(l.name).done : 0;
-      const delta = Math.abs(gain) > 0.001 ? ` · <b class="${gain > 0 ? 'race-up' : 'race-down'}">${gain > 0 ? '▲ +' : '▼ −'}${f(Math.abs(gain))}</b>` : '';
-      const help = l.helps ? ` · 🤝 ${l.helpsDone}/${l.helps} tasks on others' stories` : '';
-      const bg = l.name ? `hsl(${hue(l.name)} 55% 45%)` : 'var(--muted)';
-      return `<div class="race-lane"><span class="race-rank">${medal}</span><span class="race-name" title="${esc(l.name || 'Unassigned')}">${esc(l.name || 'Unassigned')}</span>`
-        + `<div class="race-track"><span class="race-runner" data-pos="${ratio(l)}" data-user="${esc(l.id)}" data-name="${esc(l.name)}" title="${esc(l.name || 'Unassigned')}" style="background-color:${bg}">${esc(initials(l.name))}</span><span class="race-flag">🏁</span></div>`
-        + `<span class="race-stat">${f(l.done)} / ${f(l.total)} pts${help}${delta}</span></div>`;
-    }).join('')}</div>`;
-
-  const again = () => showRaceDetail(panel, version, hit, done);
-  panel.querySelector('.race-ignore').addEventListener('change', async e => { await chrome.storage.local.set({ [RACE_SKIP_ON_KEY]: e.target.checked }); again(); });
-  panel.querySelector('.race-tag').addEventListener('change', async e => { await chrome.storage.local.set({ [RACE_SKIP_TAG_KEY]: oneLine(e.target.value) || RACE_SKIP_TAG }); again(); });
-
-  // Swap the initials for the person's photo once it arrives; no photo keeps the initials
-  const runners = [...panel.querySelectorAll('.race-runner')].filter(r => r.dataset.name);
-  const note = document.createElement('p'); note.className = 'dp-empty race-note'; note.textContent = 'Loading photos…';
-  panel.append(note);
-  Promise.all(runners.map(r => fetchUserAvatarUrl(r.dataset.user, r.dataset.name).then(({ url, why }) => {
-    if (!url) return why;
-    r.style.backgroundImage = `url("${url}")`; r.classList.add('has-photo'); r.textContent = '';
-    return '';
-  }))).then(whys => {
-    const bad = whys.filter(Boolean);
-    note.textContent = bad.length ? `Photos: ${runners.length - bad.length} of ${runners.length} loaded — ${[...new Set(bad)].join('; ')}` : '';
-  });
-  // Start every runner at the line, then let the transition carry them to their place
-  requestAnimationFrame(() => requestAnimationFrame(() => panel.querySelectorAll('.race-runner').forEach(r => {
-    const p = Math.min(Math.max(parseFloat(r.dataset.pos) || 0, 0), 1);
-    r.style.left = `calc(${p * 100}% - ${p * 28}px)`;
-  })));
-}
-
 
 // ─── Burned-detail panel ──────────────────────────────────────────────────────
 

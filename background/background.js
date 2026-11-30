@@ -513,8 +513,7 @@ async function syncTracked() {
       if (existing?.backlogVersion && existing.source !== 'api') { skipped++; continue; }
 
       try {
-        const raw      = await fetchWorkPackagesByVersion(v.projectId, v.versionId);
-        const wps      = raw.filter(w => wpIncluded(w, settings));
+        const wps = (await fetchWorkPackagesByVersion(v.projectId, v.versionId)).filter(w => wpIncluded(w, settings));
         if (!wps.length) continue;
         // Scope changed since the last sync (a story joined or left, or its points
         // changed): replay today, so the chart can name the stories behind it.
@@ -529,8 +528,7 @@ async function syncTracked() {
         // Same scope: today's moved-in / moved-out / points detail still holds, keep it
         const { movedIn, movedOut, pointsChanged } = existing ?? {};
         const meta = Object.fromEntries(Object.entries({ movedIn, movedOut, pointsChanged }).filter(([, x]) => x));
-        // Tasks are listed even when the chart leaves them out: the assignee race credits them
-        meta.storyStates = raw.filter(w => wpIncluded(w, settings) || isTask(w))
+        meta.storyStates = wps
           .map(wp => storyEntry(wp, wp._links?.status?.title ?? 'Unknown', typeof wp.storyPoints === 'number' ? wp.storyPoints : 0));
         if (await saveSnapshot(key, v.versionName, statuses, 'api', meta)) {
           saved++;
@@ -572,32 +570,9 @@ function wpIncluded(wp, settings) {
   return !(settings.excludeTypes ?? []).some(t => t.trim().toLowerCase() === type);
 }
 
-const isTask = wp => (wp._links?.type?.title ?? '').toLowerCase() === 'task';
-
-/**
- * One entry of a day's story list (`__blm_ss__`). status and points are the day's; the assignee, the
- * parent story and the task flag are as of now, since the replay doesn't track those.
- */
+/** One entry of a day's story list (`__blm_ss__`): the story with its status and points as of that day. */
 function storyEntry(wp, status, points) {
-  const idOf = link => (link?.href ?? '').split('/').pop();
-  return {
-    id: wp.id, subject: wp.subject ?? `#${wp.id}`, status, points, type: wp._links?.type?.title ?? '',
-    assignee: wp._links?.assignee?.title ?? '', assigneeId: idOf(wp._links?.assignee),
-    parentId: idOf(wp._links?.parent), task: isTask(wp), labels: wpLabels(wp),
-  };
-}
-
-/** The backlog's "Label" custom field (customField6) as names: a list field arrives as link titles, a text field as a string. */
-function wpLabels(wp) {
-  const out = [];
-  const link = wp._links?.customField6;
-  if (Array.isArray(link)) out.push(...link.map(l => l?.title ?? ''));
-  else if (link?.title) out.push(link.title);
-  const val = wp.customField6;
-  if (typeof val === 'string') out.push(...val.split(/[,;\n]/));
-  else if (Array.isArray(val)) out.push(...val.map(String));
-  else if (val?.raw) out.push(...val.raw.split(/[,;\n]/));
-  return out.map(s => s.trim()).filter(Boolean);
+  return { id: wp.id, subject: wp.subject ?? `#${wp.id}`, status, points, type: wp._links?.type?.title ?? '' };
 }
 
 function normalizeVer(name) {
@@ -707,11 +682,8 @@ async function batchFetchActivities(wpIds, batchSize = 10, onProgress) {
  */
 async function rebuildVersionDays(v, settings, dates, firstDate, today) {
   let saved = 0;
-  const raw        = await fetchWorkPackagesByVersion(v.projectId, v.versionId);
-  const current    = raw.filter(w => wpIncluded(w, settings));
+  const current = (await fetchWorkPackagesByVersion(v.projectId, v.versionId)).filter(w => wpIncluded(w, settings));
   if (!current.length) return 0;
-  // Tasks the chart leaves out: replayed only for the day's story list, so the assignee race can credit them
-  const taskWps    = raw.filter(w => !wpIncluded(w, settings) && isTask(w));
 
   // Fold in stories that have LEFT the version.  The by-version fetch only sees
   // current members, so a moved-out story's scope drop would vanish and it could
@@ -724,13 +696,11 @@ async function rebuildVersionDays(v, settings, dates, firstDate, today) {
   )).filter(w => w && wpIncluded(w, settings));
   const wps = [...current, ...departed];
 
-  const allActivities = await batchFetchActivities([...wps, ...taskWps].map(w => w.id), 10, (done, total) => {
+  const activities = await batchFetchActivities(wps.map(w => w.id), 10, (done, total) => {
     chrome.storage.local.set({
       __blm_fetch_progress: { done, total, version: v.versionName },
     });
   });
-  const activities = allActivities.slice(0, wps.length);
-  const taskActs   = allActivities.slice(wps.length);
   const normTarget = normalizeVer(v.versionName);
 
   // Flow record — CURRENT members only: status + when each entered its current
@@ -785,10 +755,6 @@ async function rebuildVersionDays(v, settings, dates, firstDate, today) {
       }
     }
     if (!states.length) continue;
-    taskWps.forEach((t, i) => {
-      const at = wpRawStateAtDate(t, taskActs[i] ?? [], date);
-      if (at?.version === normTarget) storyStates.push(storyEntry(t, at.status, at.points));
-    });
 
     const statuses = buildSnapshotFromStates(states);
     const key      = `${date}__${v.versionName}`;

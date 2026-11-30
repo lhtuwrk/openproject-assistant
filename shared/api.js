@@ -450,43 +450,6 @@ export async function fetchBacklogBlob(path) {
   });
 }
 
-const avatarUrls = new Map();
-const oneLine = s => String(s ?? '').replace(/\s+/g, ' ').trim();
-
-/**
- * A URL an <img> can show for a user's photo, as { url, why }: url is null when there is no photo
- * or it can't be fetched, and why says which step failed. The user is found by id, or, when the
- * id is not known, by exact name. The backlog's own photo is fetched with the session cookie and
- * handed over as an object URL; an external one (Gravatar) is public and used as is.
- * Cached per user for the page's life.
- * @param {string|number} userId  may be empty when only the name is known
- * @param {string} [name]
- * @returns {Promise<{url: string|null, why: string}>}
- */
-export function fetchUserAvatarUrl(userId, name = '') {
-  const cacheKey = userId || `name:${oneLine(name).toLowerCase()}`;
-  if (!avatarUrls.has(cacheKey)) avatarUrls.set(cacheKey, (async () => {
-    let step = 'user lookup';
-    try {
-      let id = userId;
-      if (!id) {
-        const filters = encodeURIComponent(JSON.stringify([{ name: { operator: '~', values: [oneLine(name)] } }, { type: { operator: '=', values: ['User'] } }]));
-        const found = (await apiFetch(`/api/v3/principals?filters=${filters}&pageSize=10`))._embedded?.elements ?? [];
-        id = found.find(u => oneLine(u.name).toLowerCase() === oneLine(name).toLowerCase())?.id;
-        if (!id) return { url: null, why: 'no user with that name found' };
-      }
-      step = 'user record';
-      const BASE = await base();
-      const src  = (await apiFetch(`/api/v3/users/${id}`)).avatar || `/users/${id}/avatar`;
-      if (/^https?:\/\//.test(src) && !src.startsWith(`${BASE}/`)) return { url: src, why: '' };
-      step = 'photo download';
-      const blob = await fetchBacklogBlob(src);
-      return blob.type.startsWith('image/') ? { url: URL.createObjectURL(blob), why: '' } : { url: null, why: `photo address returned ${blob.type || 'no image'}` };
-    } catch (e) { return { url: null, why: `${step} failed (${e.message})` }; }
-  })());
-  return avatarUrls.get(cacheKey);
-}
-
 /**
  * Returns the users who can be assigned work packages in a project.
  * @param {number|string} projectId
