@@ -1,5 +1,5 @@
 // viewer.js — Backlog Monitor
-import { fetchActiveProjects, fetchAllVersions, fetchMyProjectNames, fetchAssignedProjectNames } from '../shared/api.js';
+import { fetchActiveProjects, fetchAllVersions, fetchMyProjectNames, fetchAssignedProjectNames, fetchUserAvatarUrl } from '../shared/api.js';
 import { requireHost } from '../shared/config.js';
 import { sprintIndexForDate, sprintInfo } from '../shared/sprint.js';
 
@@ -10,6 +10,45 @@ const BACKLOG_URL = await requireHost();
 const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}__.+$/;
 const LOOKBACK_PREFIX  = '__blm_lookback__';   // keep in step with background/background.js
 const DEFAULT_DONE     = new Set(['resolved', 'closed', 'done', 'rejected']);
+
+// The Progress bands stack the remaining points by status. These stages (status names, lower case)
+// fix the order, bottom to top, and give their statuses a set colour; any other status follows them
+// in a palette colour. Keep the names in step with the OpenProject workflow.
+const PROGRESS_STAGES = [
+  { color: 'bucketReady',     statuses: ['ready to test', 'in testing', 'testing', 'tested'] },
+  { color: 'bucketProgress',  statuses: ['in progress', 'developed', 'in development'] },
+  { color: 'bucketSpecified', statuses: ['specified', 'new', 'to do', 'open', 'ready'] },
+];
+const BUCKETS_KEY = '__blm_burndown_buckets';
+
+const stageOf = status => PROGRESS_STAGES.findIndex(s => s.statuses.includes((status ?? '').toLowerCase()));
+
+/** Points per status of the statuses that are not done: { status: points }. */
+function statusPoints(statuses, done) {
+  const out = {};
+  for (const x of statuses ?? []) if (!done.has(x.status)) out[x.status] = (out[x.status] ?? 0) + (parseFloat(x.point) || 0);
+  return out;
+}
+
+/**
+ * The bands, bottom to top, for the statuses seen across the chart's points: [{ status, color }].
+ * Stage statuses first (in stage order), then the rest, biggest first. A status keeps its colour on
+ * every day because the order comes from the totals of the whole chart.
+ */
+function statusLayers(actual, C) {
+  const tot = new Map();
+  for (const p of actual) for (const [s, v] of Object.entries(p.byStatus ?? {})) tot.set(s, (tot.get(s) ?? 0) + v);
+  // Within a stage the first-listed name goes first, so it is the one that keeps the stage colour
+  const rank = s => { const i = stageOf(s); return i < 0 ? 1e6 : i * 100 + PROGRESS_STAGES[i].statuses.indexOf(s.toLowerCase()); };
+  const names = [...tot.keys()].sort((a, b) => rank(a) - rank(b) || tot.get(b) - tot.get(a));
+  const taken = new Set();
+  let spare = 0;
+  return names.map(status => {
+    const i = stageOf(status);
+    if (i >= 0 && !taken.has(i)) { taken.add(i); return { status, color: C[PROGRESS_STAGES[i].color] }; }
+    return { status, color: C.statusPalette[spare++ % C.statusPalette.length] };
+  });
+}
 
 // ─── Data helpers ─────────────────────────────────────────────────────────────
 
@@ -316,12 +355,14 @@ function niceStep(maxVal, ticks = 6) {
 
 // ─── Copy chart as image ──────────────────────────────────────────────────────
 
-function legendItems(showDone) {
+/** buckets: the status bands on screen, bottom to top: [{ status, color }] (empty when Progress is off). */
+function legendItems(showDone, buckets = []) {
   const items = [
     { color: '#4c7dff', dash: false, dot: true,  label: 'Remaining' },
     { color: '#f38ba8', dash: true,  dot: false, label: 'Ideal'     },
   ];
   if (showDone) items.splice(1, 0, { color: '#a6e3a1', dash: false, dot: true, label: 'Done' });
+  items.splice(1, 0, ...buckets.slice().reverse().map(l => ({ color: l.color, dash: false, dot: false, label: l.status })));
   return items;
 }
 
@@ -372,7 +413,7 @@ function buildCompositeCanvas(sections) {
 
   // Global header: title left, legend right (based on first section's Done state)
   const showDone = sections.some(s => s.showDone);
-  const items    = legendItems(showDone);
+  const items    = legendItems(showDone, sections.find(s => s.showBuckets?.length)?.showBuckets ?? []);
 
   ctx.font = 'bold 13px -apple-system, sans-serif';
   ctx.fillStyle = '#e6e7ea'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
@@ -424,14 +465,14 @@ async function copyToClipboard(canvas) {
   });
 }
 
-async function copyChartImage(chartCanvas, version, showDone) {
-  const out = buildCompositeCanvas([{ version, canvas: chartCanvas, showDone }]);
+async function copyChartImage(chartCanvas, version, showDone, showBuckets = []) {
+  const out = buildCompositeCanvas([{ version, canvas: chartCanvas, showDone, showBuckets }]);
   return copyToClipboard(out);
 }
 
 async function copyAllChartsImage() {
   const sections = sectionCanvasGetters
-    .map(({ version, getCanvas, isDoneShown }) => ({ version, canvas: getCanvas(), showDone: isDoneShown() }))
+    .map(({ version, getCanvas, isDoneShown, isBucketsShown }) => ({ version, canvas: getCanvas(), showDone: isDoneShown(), showBuckets: isBucketsShown() }))
     .filter(({ canvas }) => canvas && canvas.style.display !== 'none');
   if (!sections.length) return null;
   const out = buildCompositeCanvas(sections);
@@ -466,6 +507,14 @@ function getChartColors() {
     pillNoProg:    light ? '#8a4800' : '#fab387',
     pillProgress:  light ? '#2a7a40' : '#a6e3a1',
     pillFillAlpha: light ? 0.14      : 0.22,
+    // Where the remaining work sits (Progress bands)
+    bucketSpecified: light ? '#7a7e87' : '#9a9ea8',
+    bucketProgress:  light ? '#d98a00' : '#f2b13b',
+    bucketReady:     light ? '#0b8f6a' : '#3ed8a0',
+    // Every other status gets the next of these; they cycle if there are more statuses than colours
+    statusPalette: light ? ['#8b5cf6', '#d6336c', '#0e7490', '#c2410c', '#6d28d9', '#047857', '#a16207', '#be185d']
+                         : ['#b79cff', '#f38ba8', '#89dceb', '#fab387', '#cba6f7', '#94e2d5', '#e5c890', '#f5c2e7'],
+    bucketAlpha:     light ? 0.45      : 0.50,
   };
 }
 
@@ -477,7 +526,7 @@ function getChartColors() {
  * hover / selected: the k of the highlighted day.
  * Returns the hit regions in CSS pixels.
  */
-function drawBurndownChart(canvas, { xDates, actual, doneActual, ideal, maxY, notSyncedToday = false, cells = [], hover = -1, selected = -1 }) {
+function drawBurndownChart(canvas, { xDates, actual, doneActual, showBuckets = false, layers = [], ideal, maxY, notSyncedToday = false, cells = [], hover = -1, selected = -1 }) {
   const C = getChartColors();
   const PLOT_H = 520, STRIP_H = cells.length ? 48 : 0;
   const W = Math.max(Math.min(canvas.parentElement.clientWidth || 800, 1400), 320), H = PLOT_H + STRIP_H, dpr = window.devicePixelRatio || 1;
@@ -562,6 +611,39 @@ function drawBurndownChart(canvas, { xDates, actual, doneActual, ideal, maxY, no
   }
 
   const fmt = v => Number.isInteger(v) ? String(v) : v.toFixed(1);
+
+  // ── Progress bands: the remaining points split by bucket, stacked up to the Remaining line ──
+  if (showBuckets && layers.length && actual.length >= 2 && actual.every(p => p.byStatus)) {
+    layers = layers.map(l => ({ ...l, label: l.status, at: p => p.byStatus[l.status] ?? 0 }));
+    const cum = actual.map(p => { let s = 0; return layers.map(l => (s += l.at(p))); });
+    layers.forEach((l, li) => {
+      ctx.beginPath();
+      actual.forEach((p, k) => { const x = xAt(p.dayIndex), y = yAt(cum[k][li]); k === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); });
+      for (let k = actual.length - 1; k >= 0; k--) ctx.lineTo(xAt(actual[k].dayIndex), yAt(li ? cum[k][li - 1] : 0));
+      ctx.closePath();
+      ctx.globalAlpha = C.bucketAlpha; ctx.fillStyle = l.color; ctx.fill(); ctx.globalAlpha = 1;
+      // Solid edge on top of each band so the boundaries read clearly
+      ctx.beginPath();
+      actual.forEach((p, k) => { const x = xAt(p.dayIndex), y = yAt(cum[k][li]); k === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); });
+      ctx.strokeStyle = l.color; ctx.lineWidth = 1.5; ctx.stroke();
+    });
+    // Name each band right on the chart, at the latest point
+    const lastK = actual.length - 1, lx = xAt(actual[lastK].dayIndex) - 12;
+    ctx.font = 'bold 12px -apple-system,sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    layers.forEach((l, li) => {
+      const v = l.at(actual[lastK]);
+      if (v <= 0) return;
+      const yTop = yAt(cum[lastK][li]), yBot = yAt(li ? cum[lastK][li - 1] : 0);
+      if (yBot - yTop < 16) return;
+      const label = `${l.label} · ${Number.isInteger(v) ? v : v.toFixed(1)}`;
+      const tw = ctx.measureText(label).width + 12, y = (yTop + yBot) / 2;
+      ctx.fillStyle = C.bg; ctx.globalAlpha = 0.85;
+      ctx.beginPath(); ctx.roundRect(lx - tw + 6, y - 10, tw, 20, 4); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = l.color; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.roundRect(lx - tw + 6, y - 10, tw, 20, 4); ctx.stroke();
+      ctx.fillStyle = C.label; ctx.fillText(label, lx, y);
+    });
+  }
 
   // ── Done line ─────────────────────────────────────────────────────────────────
   if (doneActual && doneActual.length >= 1) {
@@ -758,9 +840,21 @@ function buildBurndownSection(version, dateMap, detailRecord = new Map(), hideFi
   legend.innerHTML = `
     <span class="legend-chip"><i class="sw-remain"></i>Remaining</span>
     <button type="button" class="legend-chip legend-toggle" aria-pressed="false" title="Show the Done line"><i class="sw-done"></i>Done</button>
+    <button type="button" class="legend-chip legend-toggle legend-buckets" aria-pressed="false" title="Stack the remaining points by status"><i class="sw-buckets"></i>Progress</button>
+    <span class="legend-statuses"></span>
     <span class="legend-chip"><i class="sw-ideal"></i>Ideal</span>`;
-  const doneToggle = legend.querySelector('.legend-toggle');
+  const doneToggle    = legend.querySelector('.legend-toggle:not(.legend-buckets)');
+  const bucketsToggle = legend.querySelector('.legend-buckets');
+  const statusChips   = legend.querySelector('.legend-statuses');
   let showDone = false;
+  let showBuckets = false;
+  // The status bands, bottom to top, in the colours the chart uses
+  const bandLayers = () => showBuckets && model ? statusLayers(model.actual, getChartColors()) : [];
+  chrome.storage.local.get(BUCKETS_KEY).then(r => {
+    showBuckets = r[BUCKETS_KEY] === true;
+    bucketsToggle.setAttribute('aria-pressed', String(showBuckets));
+    if (curStart) compute();
+  }).catch(() => {});
   toolbar.append(doneMenu.el, weekendMenu.el, spacer, legend);
   wrap.appendChild(toolbar);
 
@@ -902,7 +996,8 @@ function buildBurndownSection(version, dateMap, detailRecord = new Map(), hideFi
       }
       const burnedText = Math.abs(burned) > 0.001 ? String(Math.abs(burned)).replace(/^(\d+\.\d).*$/, '$1') : null;
       const total = sumPts(dateMap.get(d) ?? []);
-      return { dayIndex: idx, date: d, prevDate: prev, value, total, status, statusText, burned, scope,
+      const byStatus = statusPoints(dateMap.get(d), done);
+      return { dayIndex: idx, date: d, prevDate: prev, value, total, status, statusText, burned, scope, byStatus,
                burnedText: burnedText && (burned < 0 ? `-${burnedText}` : burnedText), live: !!live };
     });
 
@@ -946,7 +1041,14 @@ function buildBurndownSection(version, dateMap, detailRecord = new Map(), hideFi
 
   function paint() {
     if (!model) return;
-    hits = drawBurndownChart(canvas, { ...model, hover, selected: selectedK() }) ?? hits;
+    const layers = bandLayers();
+    statusChips.replaceChildren(...layers.slice().reverse().map(l => {
+      const chip = document.createElement('span'); chip.className = 'legend-chip';
+      const sw = document.createElement('i'); sw.style.background = l.color;
+      chip.append(sw, document.createTextNode(l.status));
+      return chip;
+    }));
+    hits = drawBurndownChart(canvas, { ...model, showBuckets, layers, hover, selected: selectedK() }) ?? hits;
   }
 
   // ── Pace strip ─────────────────────────────────────────────────────────────
@@ -992,6 +1094,8 @@ function buildBurndownSection(version, dateMap, detailRecord = new Map(), hideFi
     tab('burned',   `Burned ${p.burnedText ?? 0}`);
     tab('scope',    `Scope ${scopeEvent ? p.statusText.replace('pts', '') : '0'}`);
     tab('progress', 'Status moves');
+    tab('buckets',  'Progress');
+    tab('race',     'Race 🏁');
     const sp = document.createElement('span'); sp.className = 'spacer';
     const btn = (label, title, fn) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'dd-btn'; b.textContent = label; b.title = title;
@@ -1000,7 +1104,7 @@ function buildBurndownSection(version, dateMap, detailRecord = new Map(), hideFi
     const prevBtn = btn('‹', 'Previous day', () => step(-1)); prevBtn.disabled = k <= 1;
     const nextBtn = btn('›', 'Next day', () => step(1));      nextBtn.disabled = k >= model.actual.length - 1;
     const refresh = btn('↻ Refresh', 'Rebuild the snapshot(s) behind this day', async () => {
-      const keys = days.flatMap(d => [`${d}__${version}`, `${DETAIL_PREFIX}${d}__${version}`]);
+      const keys = days.flatMap(d => [`${d}__${version}`, `${DETAIL_PREFIX}${d}__${version}`, `${STORIES_PREFIX}${d}__${version}`]);
       await chrome.storage.local.remove(keys);
       triggerSync();
     });
@@ -1008,10 +1112,22 @@ function buildBurndownSection(version, dateMap, detailRecord = new Map(), hideFi
     head.append(title, tabs, sp, prevBtn, nextBtn, refresh, collapse);
 
     const body = document.createElement('div'); body.className = 'dd-body';
-    detail.append(head, body);
+    detail.append(head);
+    const layers = bandLayers();
+    if (layers.length && p.byStatus) {
+      const sum = document.createElement('div'); sum.className = 'dd-buckets';
+      const f = v => (Math.round(v * 10) / 10).toString();
+      const parts = layers.slice().reverse().filter(l => (p.byStatus[l.status] ?? 0) > 0.001).map(l => `${l.status} ${f(p.byStatus[l.status])}`);
+      sum.textContent = `Left at the end of the day (pts): ${parts.join(' · ') || 'nothing'}`;
+      detail.append(sum);
+    }
+    detail.append(body);
     const done = model.done;
+    const colorOf = new Map(statusLayers(model.actual, getChartColors()).map(l => [l.status, l.color]));
     if (selTab === 'burned')     showBurnedDetail(body, version, hit, done);
     else if (selTab === 'scope') showPointDetail(body, version, hit);
+    else if (selTab === 'buckets') showBucketDetail(body, version, hit, done, colorOf);
+    else if (selTab === 'race')    showRaceDetail(body, version, hit, done);
     else                         showProgressDetail(body, version, hit);
   }
 
@@ -1032,6 +1148,12 @@ function buildBurndownSection(version, dateMap, detailRecord = new Map(), hideFi
     showDone = !showDone;
     doneToggle.setAttribute('aria-pressed', String(showDone));
     compute();
+  });
+  bucketsToggle.addEventListener('click', () => {
+    showBuckets = !showBuckets;
+    bucketsToggle.setAttribute('aria-pressed', String(showBuckets));
+    chrome.storage.local.set({ [BUCKETS_KEY]: showBuckets });
+    paint(); renderDetail();
   });
   let rt; window.addEventListener('resize',()=>{ clearTimeout(rt); rt=setTimeout(paint,120); });
 
@@ -1077,6 +1199,7 @@ function buildBurndownSection(version, dateMap, detailRecord = new Map(), hideFi
     redraw: paint,
     getCanvas() { return canvas; },
     isDoneShown() { return showDone; },
+    isBucketsShown() { return bandLayers(); },
   };
 }
 
@@ -1473,6 +1596,157 @@ async function showProgressDetail(panel, version, hit) {
   });
 }
 
+// ─── Progress-by-bucket panel ─────────────────────────────────────────────────
+
+const STORIES_PREFIX = '__blm_ss__';   // keep in step with background/background.js
+
+// The stories behind the Progress bands: every story in the version at the end of the day,
+// grouped by status, done ones only counted.
+async function showBucketDetail(panel, version, hit, done, colorOf) {
+  const fmtPts = v => `${Number.isInteger(v) ? v : (Math.round(v * 10) / 10)}pts`;
+  const key    = `${STORIES_PREFIX}${hit.date}__${version}`;
+  const stories = (await chrome.storage.local.get(key))[key];
+  panel.classList.add('visible');
+  if (!stories) {
+    panel.innerHTML = `<p class="dp-empty">⚠ This day predates story tracking — click ↻ Refresh to rebuild it.</p>`;
+    return;
+  }
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // One group per status, in the chart's order from the top band down (statuses off the chart go last)
+  const doneItems = [], groups = new Map();
+  for (const s of stories.filter(s => !s.task)) {   // tasks are in the list for the race only
+    if (done.has(s.status)) { doneItems.push(s); continue; }
+    if (!groups.has(s.status)) groups.set(s.status, { label: s.status, color: colorOf.get(s.status) ?? getChartColors().muted, items: [] });
+    groups.get(s.status).items.push(s);
+  }
+  const order = [...colorOf.keys()].reverse();
+  const rank  = l => { const i = order.indexOf(l); return i < 0 ? order.length : i; };
+  const sorted = [...groups.values()].sort((a, b) => rank(a.label) - rank(b.label));
+
+  let html = '';
+  for (const g of sorted) {
+    const pts = g.items.reduce((a, s) => a + (s.points || 0), 0);
+    html += `<div class="dp-section"><div class="dp-section-label"><i class="bk-dot" style="background:${g.color}"></i>${esc(g.label)} · ${g.items.length} ${g.items.length === 1 ? 'story' : 'stories'} · ${fmtPts(pts)}</div><div class="dp-list">`;
+    for (const s of g.items.sort((a, b) => (b.points || 0) - (a.points || 0)))
+      html += `<div class="dp-item"><span class="dp-pts">${fmtPts(s.points || 0)}</span><span class="dp-name">${s.type ? `<span class="wp-type wt-default">${esc(s.type).toUpperCase()}</span>` : ''}<a class="dp-wp-link" href="${WP_BASE_URL}/${s.id}" target="_blank">#${s.id} ${esc(s.subject)}</a></span><span class="dp-from">${esc(s.status)}</span></div>`;
+    html += `</div></div>`;
+  }
+  const donePts = doneItems.reduce((a, s) => a + (s.points || 0), 0);
+  html += `<p class="dp-empty">Done: ${doneItems.length} ${doneItems.length === 1 ? 'story' : 'stories'} · ${fmtPts(donePts)} (not shown)</p>`;
+  panel.innerHTML = html;
+}
+
+// ─── Assignee race ────────────────────────────────────────────────────────────
+
+const RACE_SKIP_ON_KEY  = '__blm_race_ignore_general'; // leave tagged stories out of the race (on unless switched off)
+const RACE_SKIP_TAG_KEY = '__blm_race_skip_tag';       // the label that marks a story as the whole team's
+const RACE_SKIP_TAG     = 'team-wide';                 // default label: a story owned by the whole team, like planning
+
+const oneLine = s => String(s ?? '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Race lanes from a day's story list: Map<name, { name, id, done, total, tasks, tasksDone, helps, helpsDone }>.
+ * The story's assignee is the main figure: the story's whole points are theirs, done once the story reaches a
+ * done status. A task someone else owns on that story is that person's support figure (helps / helpsDone),
+ * counted apart from points. A story carrying the `skipTag` label is left out together with its tasks.
+ */
+function raceLanes(items, done, skipTag = '') {
+  const lanes = new Map();
+  const lane = (name, id) => {
+    const key = oneLine(name);
+    let l = lanes.get(key);
+    if (!l) lanes.set(key, l = { name: key, id: id || '', done: 0, total: 0, tasks: 0, tasksDone: 0, helps: 0, helpsDone: 0 });
+    else if (!l.id && id) l.id = id;
+    return l;
+  };
+  const tag = oneLine(skipTag).toLowerCase();
+  const tagged = s => !!tag && (s.labels ?? []).some(x => oneLine(x).toLowerCase() === tag);
+  const skipped = new Set(items.filter(s => !s.task && tagged(s)).map(s => String(s.id)));
+  const byId = new Map(items.filter(s => !s.task).map(s => [String(s.id), s]));
+  for (const s of items) {
+    if (s.task || skipped.has(String(s.id))) continue;
+    const l = lane(s.assignee, s.assigneeId), pts = s.points || 0;
+    l.total += pts; if (done.has(s.status)) l.done += pts;
+  }
+  for (const t of items) {
+    if (!t.task || !t.parentId || skipped.has(String(t.parentId))) continue;
+    const story = byId.get(String(t.parentId));
+    if (!story) continue;
+    const owner = oneLine(t.assignee), main = oneLine(story.assignee);
+    const l = lane(owner || main, owner ? t.assigneeId : story.assigneeId);
+    const isDone = done.has(story.status) || done.has(t.status);
+    if (owner && owner !== main) { l.helps++; if (isDone) l.helpsDone++; }
+    else { l.tasks++; if (isDone) l.tasksDone++; }
+  }
+  return lanes;
+}
+
+// Just for fun: one lane per person, their avatar runs toward the flag as their own stories reach a done
+// status; the help they give on other people's stories shows beside it as a second figure.
+async function showRaceDetail(panel, version, hit, done) {
+  const key = d => `${STORIES_PREFIX}${d}__${version}`;
+  const store = await chrome.storage.local.get([key(hit.date), ...(hit.prevDate ? [key(hit.prevDate)] : []), RACE_SKIP_ON_KEY, RACE_SKIP_TAG_KEY]);
+  const items = store[key(hit.date)];
+  panel.classList.add('visible');
+  if (!items || !items.some(s => s.assignee)) {
+    panel.innerHTML = '<p class="dp-empty">⚠ No assignees recorded for this day — click ↻ Refresh to rebuild it.</p>';
+    return;
+  }
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const ignoring = store[RACE_SKIP_ON_KEY] !== false;
+  const tag = oneLine(store[RACE_SKIP_TAG_KEY] ?? RACE_SKIP_TAG) || RACE_SKIP_TAG;
+  const skip = ignoring ? tag : '';
+  const hasLabels = items.some(s => s.labels);
+  const matching = items.filter(s => !s.task && (s.labels ?? []).some(x => oneLine(x).toLowerCase() === tag.toLowerCase())).length;
+  const now  = raceLanes(items, done, skip);
+  const prev = store[key(hit.prevDate)] ? raceLanes(store[key(hit.prevDate)], done, skip) : null;
+  const ratio = l => l.total ? l.done / l.total : 0;
+  const lanes = [...now.values()].sort((a, b) => (!a.name - !b.name) || b.done - a.done || ratio(b) - ratio(a) || b.helpsDone - a.helpsDone);
+  const f = v => Number.isInteger(v) ? v : Math.round(v * 10) / 10;
+  const initials = n => n ? n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() : '?';
+  const hue = n => [...n].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
+  const medals = ['🥇', '🥈', '🥉'];
+  let place = 0;
+
+  const hint = !hasLabels ? ' — this day has no labels recorded, click ↻ Refresh' : ` — ${matching} ${matching === 1 ? 'story' : 'stories'} tagged`;
+  panel.innerHTML = `<div class="race-opts"><label><input type="checkbox" class="race-ignore"${ignoring ? ' checked' : ''}> Leave out team-wide stories</label>`
+    + `<label class="race-tagrow">Tag <input type="text" class="race-tag" value="${esc(tag)}" maxlength="40" spellcheck="false"><em>${esc(hint)}</em></label>`
+    + '<p class="dp-empty">A story with this label belongs to the whole team (planning, retro…), not one person, so it and its tasks stay out of the race.</p></div>'
+    + `<div class="race">${lanes.map(l => {
+      const medal = l.name && l.done > 0 && place < 3 ? medals[place++] : '';
+      const gain = prev && prev.has(l.name) ? l.done - prev.get(l.name).done : 0;
+      const delta = Math.abs(gain) > 0.001 ? ` · <b class="${gain > 0 ? 'race-up' : 'race-down'}">${gain > 0 ? '▲ +' : '▼ −'}${f(Math.abs(gain))}</b>` : '';
+      const help = l.helps ? ` · 🤝 ${l.helpsDone}/${l.helps} tasks on others' stories` : '';
+      const bg = l.name ? `hsl(${hue(l.name)} 55% 45%)` : 'var(--muted)';
+      return `<div class="race-lane"><span class="race-rank">${medal}</span><span class="race-name" title="${esc(l.name || 'Unassigned')}">${esc(l.name || 'Unassigned')}</span>`
+        + `<div class="race-track"><span class="race-runner" data-pos="${ratio(l)}" data-user="${esc(l.id)}" data-name="${esc(l.name)}" title="${esc(l.name || 'Unassigned')}" style="background-color:${bg}">${esc(initials(l.name))}</span><span class="race-flag">🏁</span></div>`
+        + `<span class="race-stat">${f(l.done)} / ${f(l.total)} pts${help}${delta}</span></div>`;
+    }).join('')}</div>`;
+
+  const again = () => showRaceDetail(panel, version, hit, done);
+  panel.querySelector('.race-ignore').addEventListener('change', async e => { await chrome.storage.local.set({ [RACE_SKIP_ON_KEY]: e.target.checked }); again(); });
+  panel.querySelector('.race-tag').addEventListener('change', async e => { await chrome.storage.local.set({ [RACE_SKIP_TAG_KEY]: oneLine(e.target.value) || RACE_SKIP_TAG }); again(); });
+
+  // Swap the initials for the person's photo once it arrives; no photo keeps the initials
+  const runners = [...panel.querySelectorAll('.race-runner')].filter(r => r.dataset.name);
+  const note = document.createElement('p'); note.className = 'dp-empty race-note'; note.textContent = 'Loading photos…';
+  panel.append(note);
+  Promise.all(runners.map(r => fetchUserAvatarUrl(r.dataset.user, r.dataset.name).then(({ url, why }) => {
+    if (!url) return why;
+    r.style.backgroundImage = `url("${url}")`; r.classList.add('has-photo'); r.textContent = '';
+    return '';
+  }))).then(whys => {
+    const bad = whys.filter(Boolean);
+    note.textContent = bad.length ? `Photos: ${runners.length - bad.length} of ${runners.length} loaded — ${[...new Set(bad)].join('; ')}` : '';
+  });
+  // Start every runner at the line, then let the transition carry them to their place
+  requestAnimationFrame(() => requestAnimationFrame(() => panel.querySelectorAll('.race-runner').forEach(r => {
+    const p = Math.min(Math.max(parseFloat(r.dataset.pos) || 0, 0), 1);
+    r.style.left = `calc(${p * 100}% - ${p * 28}px)`;
+  })));
+}
+
+
 // ─── Burned-detail panel ──────────────────────────────────────────────────────
 
 const DETAIL_PREFIX = '__blm_sc__';
@@ -1660,7 +1934,7 @@ function buildBacklogSection(version, dateMap, sourcesMap = new Map(), movesMap 
   const onDeleteDate = async (date) => {
     if (!confirm(`Delete snapshot for "${version}" on ${date}?`)) return;
     const k = `${date}__${version}`;
-    await chrome.storage.local.remove([k, DETAIL_PREFIX + k]);
+    await chrome.storage.local.remove([k, DETAIL_PREFIX + k, STORIES_PREFIX + k]);
     await renderAll();
   };
 
@@ -1668,7 +1942,7 @@ function buildBacklogSection(version, dateMap, sourcesMap = new Map(), movesMap 
   delVersionBtn.addEventListener('click', async () => {
     const dates = [...dateMap.keys()];
     if (!confirm(`Delete all ${dates.length} snapshot${dates.length!==1?'s':''} for "${version}"? This cannot be undone.`)) return;
-    const keys = dates.flatMap(d => { const k = `${d}__${version}`; return [k, DETAIL_PREFIX + k]; });
+    const keys = dates.flatMap(d => { const k = `${d}__${version}`; return [k, DETAIL_PREFIX + k, STORIES_PREFIX + k]; });
     await chrome.storage.local.remove(keys);
     await renderAll();
   });
@@ -1702,7 +1976,7 @@ function buildBacklogSection(version, dateMap, sourcesMap = new Map(), movesMap 
     const canvas = chart.getCanvas();
     if (!canvas || canvas.style.display === 'none') return;
     try {
-      const dataUrl = await copyChartImage(canvas, version, chart.isDoneShown());
+      const dataUrl = await copyChartImage(canvas, version, chart.isDoneShown(), chart.isBucketsShown());
       copyImgBtn.innerHTML = '✓ Copied';
       copyImgBtn.classList.add('copied');
       setTimeout(() => { copyImgBtn.innerHTML = COPY_ICON + 'Copy chart'; copyImgBtn.classList.remove('copied'); }, 2000);
@@ -1716,6 +1990,7 @@ function buildBacklogSection(version, dateMap, sourcesMap = new Map(), movesMap 
     el: section,
     getCanvas: chart.getCanvas,
     isDoneShown: chart.isDoneShown,
+    isBucketsShown: chart.isBucketsShown,
     isSyncedToday: () => dateMap.has(todayStr()),
     update(s,e) {
       curS = s; curE = e;
@@ -2481,10 +2756,10 @@ async function renderAll() {
     const throughputMap = byThroughput.get(version) ?? new Map();
     const flowRecord    = byFlow.get(version)       ?? null;
     const detailRecord  = byDetail.get(version)     ?? new Map();
-    const { el, update, getCanvas, isDoneShown, isSyncedToday } = buildBacklogSection(version, dateMap, sourcesMap, movesMap, throughputMap, flowRecord, detailRecord, all.__blm_sync_meta ?? null, all[HIDE_FIRST_DAY_KEY] !== false,
+    const { el, update, getCanvas, isDoneShown, isBucketsShown, isSyncedToday } = buildBacklogSection(version, dateMap, sourcesMap, movesMap, throughputMap, flowRecord, detailRecord, all.__blm_sync_meta ?? null, all[HIDE_FIRST_DAY_KEY] !== false,
       tracked.find(t => sameVersion(t.versionName, version))?.startDate ?? null);
     sectionUpdaters.push(update);
-    sectionCanvasGetters.push({ version, getCanvas, isDoneShown, isSyncedToday });
+    sectionCanvasGetters.push({ version, getCanvas, isDoneShown, isBucketsShown, isSyncedToday });
     frag.appendChild(el);
   }
   output.appendChild(frag);
@@ -2651,7 +2926,7 @@ function showCopySelectModal(preSelected = null) {
     close();
     const sections = sectionCanvasGetters
       .filter(s => selected.has(s.version))
-      .map(({ version, getCanvas, isDoneShown }) => ({ version, canvas: getCanvas(), showDone: isDoneShown() }))
+      .map(({ version, getCanvas, isDoneShown, isBucketsShown }) => ({ version, canvas: getCanvas(), showDone: isDoneShown(), showBuckets: isBucketsShown() }))
       .filter(({ canvas }) => canvas && canvas.style.display !== 'none');
     if (!sections.length) return;
     const composite = buildCompositeCanvas(sections);
@@ -2761,7 +3036,7 @@ async function clearAll() {
   if (!confirm('Delete ALL stored snapshots? This cannot be undone.')) return;
   const all  = await chrome.storage.local.get(null);
   await chrome.storage.local.remove(
-    Object.keys(all).filter(k => DATE_KEY_PATTERN.test(k) || k.startsWith(DETAIL_PREFIX))
+    Object.keys(all).filter(k => DATE_KEY_PATTERN.test(k) || k.startsWith(DETAIL_PREFIX) || k.startsWith(STORIES_PREFIX))
   );
   await renderAll();
 }
