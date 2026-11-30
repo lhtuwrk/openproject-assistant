@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [1.6.3]
 
 ### Added
-- Burndown: the Remaining area can be split into one coloured band per status, with each band named on the chart and in the legend (switch it with the Progress chip), so you see where the remaining points sit — specified, in progress, ready to test, suspended and so on — instead of one total.
+- Burndown: the Remaining area can be split into one coloured band per status, with each band named on the chart (switch it with the Progress chip), so you see where the remaining points sit — specified, in progress, ready to test, suspended and so on — instead of one total.
 - Burndown: clicking a day has a new Progress tab listing that day's stories under their status, and the day's summary line shows the points left in every status.
 - Each day's story list (status and points) is now saved with the day's snapshot, so the Progress tab works for past days after a Refresh.
 - The page-loading indicator now matches the style: iOS style, Jira style and UI 2.0 draw the OpenProject mark as a single line (iOS on a frosted veil) instead of OpenProject's five blue bars. Going back from a work package to the list now refreshes the list quietly, with no loading veil over it.

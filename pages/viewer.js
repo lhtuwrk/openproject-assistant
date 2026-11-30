@@ -13,11 +13,16 @@ const DEFAULT_DONE     = new Set(['resolved', 'closed', 'done', 'rejected']);
 
 // The Progress bands stack the remaining points by status. These stages (status names, lower case)
 // fix the order, bottom to top, and give their statuses a set colour; any other status follows them
-// in a palette colour. Keep the names in step with the OpenProject workflow.
+// in a palette colour. The order follows the workflow, earliest stage at the baseline: the stages that
+// change least sit at the bottom, where a band's size is easiest to read, and the ones that churn
+// every day sit on top. Keep the names in step with the OpenProject workflow.
 const PROGRESS_STAGES = [
-  { color: 'bucketReady',     statuses: ['ready to test', 'in testing', 'testing', 'tested'] },
+  { color: 'bucketReopened',  statuses: ['reopened'] },
+  { color: 'bucketSuspended', statuses: ['suspended', 'on hold'] },
+  { color: 'bucketNew',       statuses: ['new', 'to do', 'open'] },
+  { color: 'bucketSpecified', statuses: ['specified', 'ready'] },
   { color: 'bucketProgress',  statuses: ['in progress', 'developed', 'in development'] },
-  { color: 'bucketSpecified', statuses: ['specified', 'new', 'to do', 'open', 'ready'] },
+  { color: 'bucketReady',     statuses: ['ready to test', 'in testing', 'testing', 'tested'] },
 ];
 const BUCKETS_KEY = '__blm_burndown_buckets';
 
@@ -508,6 +513,9 @@ function getChartColors() {
     pillProgress:  light ? '#2a7a40' : '#a6e3a1',
     pillFillAlpha: light ? 0.14      : 0.22,
     // Where the remaining work sits (Progress bands)
+    bucketReopened:  light ? '#c0283f' : '#f2828f',
+    bucketSuspended: light ? '#7c5cd6' : '#b79cff',
+    bucketNew:       light ? '#2f6fed' : '#6ea8ff',
     bucketSpecified: light ? '#7a7e87' : '#9a9ea8',
     bucketProgress:  light ? '#d98a00' : '#f2b13b',
     bucketReady:     light ? '#0b8f6a' : '#3ed8a0',
@@ -841,11 +849,9 @@ function buildBurndownSection(version, dateMap, detailRecord = new Map(), hideFi
     <span class="legend-chip"><i class="sw-remain"></i>Remaining</span>
     <button type="button" class="legend-chip legend-toggle" aria-pressed="false" title="Show the Done line"><i class="sw-done"></i>Done</button>
     <button type="button" class="legend-chip legend-toggle legend-buckets" aria-pressed="false" title="Stack the remaining points by status"><i class="sw-buckets"></i>Progress</button>
-    <span class="legend-statuses"></span>
     <span class="legend-chip"><i class="sw-ideal"></i>Ideal</span>`;
   const doneToggle    = legend.querySelector('.legend-toggle:not(.legend-buckets)');
   const bucketsToggle = legend.querySelector('.legend-buckets');
-  const statusChips   = legend.querySelector('.legend-statuses');
   let showDone = false;
   let showBuckets = false;
   // The status bands, bottom to top, in the colours the chart uses
@@ -1042,12 +1048,6 @@ function buildBurndownSection(version, dateMap, detailRecord = new Map(), hideFi
   function paint() {
     if (!model) return;
     const layers = bandLayers();
-    statusChips.replaceChildren(...layers.slice().reverse().map(l => {
-      const chip = document.createElement('span'); chip.className = 'legend-chip';
-      const sw = document.createElement('i'); sw.style.background = l.color;
-      chip.append(sw, document.createTextNode(l.status));
-      return chip;
-    }));
     hits = drawBurndownChart(canvas, { ...model, showBuckets, layers, hover, selected: selectedK() }) ?? hits;
   }
 
@@ -1112,7 +1112,8 @@ function buildBurndownSection(version, dateMap, detailRecord = new Map(), hideFi
 
     const body = document.createElement('div'); body.className = 'dd-body';
     detail.append(head);
-    const layers = bandLayers();
+    // Always shown, whether or not the bands are on, so toggling Progress never changes the panel's height
+    const layers = model ? statusLayers(model.actual, getChartColors()) : [];
     if (layers.length && p.byStatus) {
       const sum = document.createElement('div'); sum.className = 'dd-buckets';
       const f = v => (Math.round(v * 10) / 10).toString();
@@ -1151,7 +1152,7 @@ function buildBurndownSection(version, dateMap, detailRecord = new Map(), hideFi
     showBuckets = !showBuckets;
     bucketsToggle.setAttribute('aria-pressed', String(showBuckets));
     chrome.storage.local.set({ [BUCKETS_KEY]: showBuckets });
-    paint(); renderDetail();
+    paint();   // only the chart and the chip row change; the day detail below stays untouched
   });
   let rt; window.addEventListener('resize',()=>{ clearTimeout(rt); rt=setTimeout(paint,120); });
 
