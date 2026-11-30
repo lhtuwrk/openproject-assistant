@@ -337,6 +337,34 @@ html.blm-ios-wp .work-package-table td.type .inline-edit--display-field[data-blm
           mask: var(--jx-glyph) center / 11px no-repeat;
 }
 
+/* "Type and priority as icons" (html.blm-icon-only, set by jira-skin.js): the type
+   square and the priority dot alone, the name in the cell's tooltip. */
+html.blm-ios-wp.blm-icon-only .work-package-table td.type .inline-edit--display-field[data-blm-type],
+html.blm-ios-wp.blm-icon-only .work-package-table td.type .inline-edit--display-field[data-blm-type] *,
+html.blm-ios-wp.blm-icon-only .work-package-table td.priority .inline-edit--display-field[data-blm-i-prio],
+html.blm-ios-wp.blm-icon-only .work-package-table td.priority .inline-edit--display-field[data-blm-i-prio] * {
+  font-size: 0 !important; gap: 0;
+}
+html.blm-ios-wp.blm-icon-only .work-package-table td.priority .inline-edit--display-field[data-blm-i-prio] { min-height: 20px; }
+/* ...and the two columns shrink to their icon and their "T" / "P" heading */
+html.blm-ios-wp.blm-icon-only .work-package-table :is(thead th:has(a:is(#type, #priority)), tbody tr.wp-table--row > td:is(.type, .priority)) {
+  width: 1%; white-space: nowrap;
+}
+
+/* "Labels as tags" (jira-skin.js appends .blm-label-tags to the Label field):
+   one grey capsule per label in place of "a, b, c", in the list and the sidebar. */
+html.blm-ios-wp .inline-edit--display-field:has(> .blm-label-tags),
+html.blm-ios-wp .inline-edit--display-field:has(> .blm-label-tags) > :not(.blm-label-tags) { font-size: 0 !important; }
+html.blm-ios-wp .blm-label-tags {
+  display: inline-flex; flex-wrap: wrap; gap: 4px; max-width: 100%; vertical-align: middle;
+}
+html.blm-ios-wp .work-package-table .blm-label-tags { flex-wrap: nowrap; overflow: hidden; }
+html.blm-ios-wp .blm-label-tag {
+  flex: none; padding: 0 8px; border-radius: 999px;
+  background: var(--g-fill); color: var(--g-text2) !important;
+  font: 500 12px/20px var(--g-font) !important; white-space: nowrap;
+}
+
 /* Avatars */
 html.blm-ios-wp .work-package-table td.assignee .op-principal--avatar,
 html.blm-ios-wp .work-package-table td.assignee .op-avatar,
