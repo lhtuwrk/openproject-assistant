@@ -145,26 +145,61 @@ html.blm-ios #main-menu {
    reset since Chrome ignores the pseudo-elements while it is set (and it is
    inherited from the dark theme's html rule). The resize grip and its line
    only show while hovered. */
-html.blm-ios :is(#main-menu *, .work-packages--show-view, .work-packages--show-view *,
-  .work-packages--details, .work-packages--details *, #content-wrapper, #content, #content *) {
+html.blm-ios #main-menu *,
+html.blm-ios #content-wrapper,
+html.blm-ios #content-wrapper *,
+html.blm-ios .work-packages--show-view,
+html.blm-ios .work-packages--show-view *,
+html.blm-ios .work-packages--details,
+html.blm-ios .work-packages--details * {
   scrollbar-color: auto; scrollbar-width: auto;
 }
-html.blm-ios :is(#main-menu *, .work-packages--show-view, .work-packages--show-view *,
-  .work-packages--details, .work-packages--details *, #content-wrapper, #content, #content *)::-webkit-scrollbar {
+html.blm-ios #main-menu *::-webkit-scrollbar,
+html.blm-ios #content-wrapper::-webkit-scrollbar,
+html.blm-ios #content-wrapper *::-webkit-scrollbar,
+html.blm-ios .work-packages--show-view::-webkit-scrollbar,
+html.blm-ios .work-packages--show-view *::-webkit-scrollbar,
+html.blm-ios .work-packages--details::-webkit-scrollbar,
+html.blm-ios .work-packages--details *::-webkit-scrollbar {
   width: 6px; height: 6px; background: transparent;
 }
-html.blm-ios :is(#main-menu *, .work-packages--show-view, .work-packages--show-view *,
-  .work-packages--details, .work-packages--details *, #content-wrapper, #content, #content *)::-webkit-scrollbar-track,
-html.blm-ios :is(#main-menu *, .work-packages--show-view, .work-packages--show-view *,
-  .work-packages--details, .work-packages--details *, #content-wrapper, #content, #content *)::-webkit-scrollbar-corner { background: transparent; }
-html.blm-ios :is(#main-menu *, .work-packages--show-view, .work-packages--show-view *,
-  .work-packages--details, .work-packages--details *, #content-wrapper, #content, #content *)::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
-html.blm-ios :is(#main-menu *, .work-packages--show-view, .work-packages--show-view *,
-  .work-packages--details, .work-packages--details *, #content-wrapper, #content, #content *)::-webkit-scrollbar-thumb {
+html.blm-ios #main-menu *::-webkit-scrollbar-track,
+html.blm-ios #content-wrapper::-webkit-scrollbar-track,
+html.blm-ios #content-wrapper *::-webkit-scrollbar-track,
+html.blm-ios .work-packages--show-view::-webkit-scrollbar-track,
+html.blm-ios .work-packages--show-view *::-webkit-scrollbar-track,
+html.blm-ios .work-packages--details::-webkit-scrollbar-track,
+html.blm-ios .work-packages--details *::-webkit-scrollbar-track,
+html.blm-ios #main-menu *::-webkit-scrollbar-corner,
+html.blm-ios #content-wrapper::-webkit-scrollbar-corner,
+html.blm-ios #content-wrapper *::-webkit-scrollbar-corner,
+html.blm-ios .work-packages--show-view::-webkit-scrollbar-corner,
+html.blm-ios .work-packages--show-view *::-webkit-scrollbar-corner,
+html.blm-ios .work-packages--details::-webkit-scrollbar-corner,
+html.blm-ios .work-packages--details *::-webkit-scrollbar-corner { background: transparent; }
+html.blm-ios #main-menu *::-webkit-scrollbar-button,
+html.blm-ios #content-wrapper::-webkit-scrollbar-button,
+html.blm-ios #content-wrapper *::-webkit-scrollbar-button,
+html.blm-ios .work-packages--show-view::-webkit-scrollbar-button,
+html.blm-ios .work-packages--show-view *::-webkit-scrollbar-button,
+html.blm-ios .work-packages--details::-webkit-scrollbar-button,
+html.blm-ios .work-packages--details *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+html.blm-ios #main-menu *::-webkit-scrollbar-thumb,
+html.blm-ios #content-wrapper::-webkit-scrollbar-thumb,
+html.blm-ios #content-wrapper *::-webkit-scrollbar-thumb,
+html.blm-ios .work-packages--show-view::-webkit-scrollbar-thumb,
+html.blm-ios .work-packages--show-view *::-webkit-scrollbar-thumb,
+html.blm-ios .work-packages--details::-webkit-scrollbar-thumb,
+html.blm-ios .work-packages--details *::-webkit-scrollbar-thumb {
   background: var(--g-scroll-thumb); border-radius: 999px;
 }
-html.blm-ios :is(#main-menu *, .work-packages--show-view, .work-packages--show-view *,
-  .work-packages--details, .work-packages--details *, #content-wrapper, #content, #content *)::-webkit-scrollbar-thumb:hover {
+html.blm-ios #main-menu *::-webkit-scrollbar-thumb:hover,
+html.blm-ios #content-wrapper::-webkit-scrollbar-thumb:hover,
+html.blm-ios #content-wrapper *::-webkit-scrollbar-thumb:hover,
+html.blm-ios .work-packages--show-view::-webkit-scrollbar-thumb:hover,
+html.blm-ios .work-packages--show-view *::-webkit-scrollbar-thumb:hover,
+html.blm-ios .work-packages--details::-webkit-scrollbar-thumb:hover,
+html.blm-ios .work-packages--details *::-webkit-scrollbar-thumb:hover {
   background: var(--g-scroll-thumb-hover);
 }
 /* The sidebar itself shows no bar: the list inside it is what scrolls, and
@@ -310,7 +345,7 @@ html.blm-ios .blm-i-projsel:not(#blm-x) input:is([type="text"], [type="search"],
   color: var(--g-text) !important; font: 400 15px var(--g-font) !important; caret-color: var(--g-accent);
 }
 html.blm-ios .blm-i-projsel:not(#blm-x) input::placeholder { color: var(--g-text3) !important; opacity: 1; }
-html.blm-ios .blm-i-projsel:not(#blm-x) :is(.spot-text-field, [class*="--search"]) :is(.spot-icon, svg, [class*="icon"]) {
+html.blm-ios .blm-i-projsel:not(#blm-x) :is(.spot-text-field, .blm-i-search) :is(.spot-icon, svg, [class*="icon"]) {
   flex: none; color: var(--g-text3) !important;
 }
 /* Rows: rounded, inset from the panel edge; subprojects keep their indent */
@@ -345,15 +380,15 @@ html.blm-ios .blm-i-projsel:not(#blm-x) :is(footer, [class*="footer"], .spot-act
   display: flex; justify-content: flex-end; margin: 0 !important; padding: 10px 12px !important;
   border: 0 !important; border-top: .5px solid var(--g-row-sep) !important;
 }
-html.blm-ios .blm-i-projsel:not(#blm-x) :is(footer, [class*="footer"], .spot-action-bar) :is(.button, a, button) {
+html.blm-ios .blm-i-projsel:not(#blm-x) .blm-i-foot :is(.button, a, button) {
   display: inline-flex; align-items: center; gap: 6px;
   height: 32px; min-height: 32px; margin: 0 !important; padding: 0 14px !important;
   background: var(--g-btn) !important; color: var(--g-accent) !important;
   border: 0 !important; border-radius: 999px !important; box-shadow: none !important;
   font: 500 14px var(--g-font) !important; text-decoration: none !important; cursor: pointer;
 }
-html.blm-ios .blm-i-projsel:not(#blm-x) :is(footer, [class*="footer"], .spot-action-bar) :is(.button, a, button) * { color: inherit !important; }
-html.blm-ios .blm-i-projsel:not(#blm-x) :is(footer, [class*="footer"], .spot-action-bar) :is(.button, a, button):hover { background: var(--g-btn-hover) !important; }
+html.blm-ios .blm-i-projsel:not(#blm-x) .blm-i-foot :is(.button, a, button) * { color: inherit !important; }
+html.blm-ios .blm-i-projsel:not(#blm-x) .blm-i-foot :is(.button, a, button):hover { background: var(--g-btn-hover) !important; }
 html.blm-ios .blm-i-projsel:not(#blm-x) :is(a, button, .button):focus-visible { outline: 2px solid var(--g-focus); outline-offset: 2px; }
 /* Loading: OpenProject's five bouncing bars (or its skeleton loader) become an iOS
    activity indicator, 12 grey spokes ticking round, centred where the list will be.
@@ -379,6 +414,18 @@ html.blm-ios .blm-i-projsel:not(#blm-x) :is(.loading-indicator--location, .loadi
 }
 html.blm-ios .blm-i-projsel:not(#blm-x) [class*="project-select--loading"]:not(:empty)::before { margin-bottom: 8px; }
 @keyframes blm-i-spin { to { transform: rotate(360deg); } }
+/* Page-level loading (the veil and five bars OpenProject shows over a list or page): OpenProject's own
+   mark drawn as one line, on a frosted veil. Its own box and position are left alone; the
+   bars go and a spinner is drawn in the box, centred whatever the box's width. */
+html.blm-ios .loading-indicator--background {
+  background: color-mix(in srgb, var(--g-raised) 72%, transparent) !important;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+html.blm-ios .loading-indicator > * { display: none !important; }
+html.blm-ios .loading-indicator::before {
+  content: ""; display: block; width: 76px; height: 74px; margin: 0 auto;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='170%20180%20660%20640'%3E%3Cstyle%3E.a,.b%7Bfill:none;stroke-width:44;stroke-linecap:round;stroke-linejoin:round%7D.a%7Bstroke:%230770b8;stroke-dasharray:1;stroke-dashoffset:1;animation:d%202s%20cubic-bezier(.65,0,.35,1)%20infinite%7D.b%7Bstroke:%233ddc84;opacity:0;animation:g%202s%20ease%20infinite%7D%40keyframes%20d%7B0%25%7Bstroke-dashoffset:1;opacity:1%7D60%25%7Bstroke-dashoffset:0;opacity:1%7D88%25%7Bstroke-dashoffset:0;opacity:1%7D100%25%7Bstroke-dashoffset:0;opacity:0%7D%7D%40keyframes%20g%7B0%25,52%25%7Bopacity:0%7D64%25,88%25%7Bopacity:1%7D100%25%7Bopacity:0%7D%7D%40media%20(prefers-reduced-motion:reduce)%7B.a,.b%7Banimation-duration:5s%7D%7D%3C/style%3E%3Cpath%20class='a'%20pathLength='1'%20d='M443%20578V678A82%2082%200%200%201%20361%20760H311A82%2082%200%200%201%20229%20678V582A82%2082%200%200%201%20311%20500H688A82%2082%200%200%200%20770%20418V321A82%2082%200%200%200%20688%20239H640A82%2082%200%200%200%20558%20321V500'/%3E%3Cpath%20class='b'%20d='M558%20578V662'/%3E%3C/svg%3E") center / contain no-repeat;
+}
 /* Skeleton loader (op-content-loader): rounded placeholder bars in the fill colour */
 html.blm-ios .blm-i-projsel:not(#blm-x) :is(op-content-loader, [class*="content-loader"]) { display: block; padding: 4px 16px 10px; opacity: 1; }
 html.blm-ios .blm-i-projsel:not(#blm-x) :is(op-content-loader, [class*="content-loader"]) stop { stop-color: var(--g-fill) !important; }
@@ -394,8 +441,9 @@ html.blm-ios .blm-i-projsel:not(#blm-x) *::-webkit-scrollbar-thumb { background:
    grey sheet with large corners, a plain bold title, the fields on one white
    inset card (label left, filled control right), and capsule buttons on a bare
    footer: Cancel grey, Save accent. The backdrop dims and blurs. OpenProject has
-   used both spot-modal--* and op-modal--* parts here, so parts are matched by
-   class fragment ([class*="header"] …), as jira-skin.js does for this dialog. */
+   used both spot-modal--* and op-modal--* parts here, so ios.js finds the outermost
+   header / body / footer by class fragment and marks it [data-blm-i-lt~=…]; the
+   CSS never matches a class fragment in an ancestor position (see tagPopups). */
 html.blm-ios .blm-i-logtime-overlay:not(#blm-x) {
   background: rgba(0, 0, 0, .28) !important;
   -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
@@ -408,22 +456,22 @@ html.blm-ios .blm-i-logtime:not(#blm-x) {
   font-family: var(--g-font); animation: blm-i-pp-in .18s ease-out;
 }
 html.blm-ios[data-blm-ios-theme="dark"] .blm-i-logtime:not(#blm-x) { background: var(--g-grouped-solid) !important; box-shadow: 0 2px 8px rgba(0, 0, 0, .4), 0 24px 64px rgba(0, 0, 0, .6) !important; }
-html.blm-ios .blm-i-logtime:not(#blm-x) :is([class*="header"], [class*="body"], [class*="footer"], [class*="action-bar"]):not([class*="header"] *, [class*="body"] *, [class*="footer"] *, [class*="action-bar"] *) {
+html.blm-ios .blm-i-logtime:not(#blm-x) [data-blm-i-lt~="part"] {
   background: transparent !important; border: 0 !important; box-shadow: none !important; color: var(--g-text);
 }
 html.blm-ios .blm-i-logtime:not(#blm-x) :is(.spot-divider, hr) { display: none !important; }
 /* Title */
-html.blm-ios .blm-i-logtime:not(#blm-x) [class*="header"]:not([class*="header"] *) {
+html.blm-ios .blm-i-logtime:not(#blm-x) [data-blm-i-lt~="header"] {
   display: flex; align-items: center; gap: 8px; min-height: 0 !important;
   padding: 18px 20px 10px !important; font: 600 17px/1.3 var(--g-font) !important; letter-spacing: -.01em;
 }
-html.blm-ios .blm-i-logtime:not(#blm-x) [class*="header"]:not([class*="header"] *) :is([class*="icon"], svg) { color: var(--g-accent) !important; fill: currentColor; }
-html.blm-ios .blm-i-logtime:not(#blm-x) [class*="header"]:not([class*="header"] *) :is(button, [class*="close"]) {
+html.blm-ios .blm-i-logtime:not(#blm-x) [data-blm-i-lt~="header"] :is([class*="icon"], svg) { color: var(--g-accent) !important; fill: currentColor; }
+html.blm-ios .blm-i-logtime:not(#blm-x) [data-blm-i-lt~="header"] :is(button, [class*="close"]) {
   margin-left: auto; width: 28px; height: 28px; display: inline-grid; place-items: center; padding: 0 !important;
   border: 0 !important; border-radius: 50% !important; background: var(--g-fill) !important; color: var(--g-text3) !important; cursor: pointer;
 }
 /* Fields: one white inset card */
-html.blm-ios .blm-i-logtime:not(#blm-x) [class*="body"]:not([class*="body"] *) {
+html.blm-ios .blm-i-logtime:not(#blm-x) [data-blm-i-lt~="body"] {
   margin: 6px 16px 0 !important; padding: 8px 16px !important;
   background: var(--g-card) !important; border-radius: var(--g-radius-card) !important;
 }
@@ -456,23 +504,23 @@ html.blm-ios .blm-i-logtime:not(#blm-x) .ng-select.ng-select-focused .ng-select-
 }
 html.blm-ios .blm-i-logtime:not(#blm-x) :is([class*="error"], .-error) :is(input, .ng-select-container) { box-shadow: 0 0 0 2px var(--g-red) !important; }
 /* Buttons: capsules on a bare footer */
-html.blm-ios .blm-i-logtime:not(#blm-x) :is([class*="footer"], [class*="action-bar"]):not([class*="footer"] *, [class*="action-bar"] *) {
+html.blm-ios .blm-i-logtime:not(#blm-x) [data-blm-i-lt~="footer"] {
   display: flex; justify-content: flex-end; gap: 8px; padding: 14px 16px 16px !important; margin: 0 !important;
 }
-html.blm-ios .blm-i-logtime:not(#blm-x) :is([class*="footer"], [class*="action-bar"]) :is(.button, button) {
+html.blm-ios .blm-i-logtime:not(#blm-x) [data-blm-i-lt~="footer"] :is(.button, button) {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: 34px; min-width: 84px; margin: 0 !important; padding: 0 18px !important;
   background: var(--g-btn) !important; color: var(--g-text) !important;
   border: 0 !important; border-radius: 999px !important; box-shadow: none !important;
   font: 500 15px var(--g-font) !important; cursor: pointer; transition: background-color .12s ease-out, transform .08s ease-out;
 }
-html.blm-ios .blm-i-logtime:not(#blm-x) :is([class*="footer"], [class*="action-bar"]) :is(.button, button):hover { background: var(--g-btn-hover) !important; }
-html.blm-ios .blm-i-logtime:not(#blm-x) :is([class*="footer"], [class*="action-bar"]) :is(.button.-highlight, .button.-primary, .button.-alt-highlight, button[type="submit"]) {
+html.blm-ios .blm-i-logtime:not(#blm-x) [data-blm-i-lt~="footer"] :is(.button, button):hover { background: var(--g-btn-hover) !important; }
+html.blm-ios .blm-i-logtime:not(#blm-x) [data-blm-i-lt~="footer"] :is(.button.-highlight, .button.-primary, .button.-alt-highlight, button[type="submit"]) {
   background: var(--g-accent) !important; color: var(--g-on-accent) !important; font-weight: 600 !important;
 }
-html.blm-ios .blm-i-logtime:not(#blm-x) :is([class*="footer"], [class*="action-bar"]) :is(.button.-highlight, .button.-primary, .button.-alt-highlight, button[type="submit"]):hover { background: var(--g-accent) !important; filter: brightness(1.08); }
-html.blm-ios .blm-i-logtime:not(#blm-x) :is([class*="footer"], [class*="action-bar"]) :is(.button, button):active { transform: scale(.97); }
-html.blm-ios .blm-i-logtime:not(#blm-x) :is([class*="footer"], [class*="action-bar"]) :is(.button, button) * { color: inherit !important; }
+html.blm-ios .blm-i-logtime:not(#blm-x) [data-blm-i-lt~="footer"] :is(.button.-highlight, .button.-primary, .button.-alt-highlight, button[type="submit"]):hover { background: var(--g-accent) !important; filter: brightness(1.08); }
+html.blm-ios .blm-i-logtime:not(#blm-x) [data-blm-i-lt~="footer"] :is(.button, button):active { transform: scale(.97); }
+html.blm-ios .blm-i-logtime:not(#blm-x) [data-blm-i-lt~="footer"] :is(.button, button) * { color: inherit !important; }
 html.blm-ios .blm-i-logtime:not(#blm-x) :is(.button, button, a):focus-visible { outline: 2px solid var(--g-focus); outline-offset: 2px; }
 html.blm-ios .blm-i-logtime:not(#blm-x) :is(.button, button):disabled { opacity: .45; cursor: default; }
 
@@ -502,7 +550,7 @@ html.blm-ios .blm-i-unclip:not(#blm-x) { overflow: visible !important; }
    Press feedback: anything pressable dips the moment the pointer goes down, as
    iOS controls do, before the click or its request has even started. Rows and
    inline values tint instead of shrinking, so the table never shifts. */
-html.blm-ios :is(button, .button, a.op-tab-row--link, .blm-i-empty-toggle, #rb .backlog > .header .toggler).blm-i-pressed {
+html.blm-ios :is(button, .button, a.op-tab-row--link, #rb .backlog > .header .toggler).blm-i-pressed {
   transform: scale(.96); opacity: .72; transition: transform 80ms ease-out, opacity 80ms ease-out !important;
 }
 html.blm-ios :is(.menu-item, .ng-option, .inline-edit--display-field).blm-i-pressed {
@@ -530,4 +578,50 @@ html.blm-ios.blm-no-anim .blm-i-flash::after { display: none; }
   html.blm-ios .blm-i-pressed { transform: none !important; }
   html.blm-ios .blm-i-shake { animation: none; }
   html.blm-ios .blm-i-flash::after { display: none; }
+}
+
+/* ── Skeleton loading ────────────────────────────────────────────────────────
+   OpenProject's five bouncing bars (.loading-indicator, on its own or on the
+   .loading-indicator--background overlay) become an inset card of placeholder
+   rows, pulsing like the children skeleton in detail.css. The card is the
+   ::before (inset row separators drawn as a gradient); the grey shapes are the
+   ::after, one fill colour cut by an SVG mask of three rows (id pill, subject
+   bar, status capsule) repeated down the card. The SVG has no viewBox, so its
+   percentages follow the card's width and the corners stay round. It shows only
+   if loading takes longer than 150 ms. The project picker keeps its spinner.
+   OpenProject-internal selectors: .loading-indicator--background, .loading-indicator. */
+html.blm-ios .loading-indicator--background:not(.blm-i-projsel *) {
+  overflow: hidden; background: var(--g-grouped-solid) !important;
+  animation: blm-i-sk-in .2s ease-out .15s both;
+}
+html.blm-ios .loading-indicator--background:not(.blm-i-projsel *) > .loading-indicator { display: none !important; }
+html.blm-ios .loading-indicator:not(.loading-indicator--background *, .blm-i-projsel *) {
+  position: relative !important; inset: auto !important; display: block !important; align-self: stretch;
+  width: 100% !important; max-width: 1200px; height: 384px !important; margin: 0 !important; padding: 0 !important;
+  background: transparent !important; border: 0 !important; box-shadow: none !important; transform: none !important;
+  animation: blm-i-sk-in .2s ease-out .15s both;
+}
+html.blm-ios .loading-indicator:not(.loading-indicator--background *, .blm-i-projsel *) > * { display: none !important; }
+html.blm-ios :is(.loading-indicator--background, .loading-indicator:not(.loading-indicator--background *)):not(.blm-i-projsel *)::before,
+html.blm-ios :is(.loading-indicator--background, .loading-indicator:not(.loading-indicator--background *)):not(.blm-i-projsel *)::after {
+  content: ""; position: absolute; top: 16px; left: 16px; right: 16px;
+  height: min(352px, calc(100% - 32px)); pointer-events: none;
+}
+html.blm-ios :is(.loading-indicator--background, .loading-indicator:not(.loading-indicator--background *)):not(.blm-i-projsel *)::before {
+  border-radius: var(--g-radius-card);
+  background:
+    repeating-linear-gradient(180deg, transparent 0 43.5px, var(--g-row-sep) 43.5px 44px) 68px 0 / calc(100% - 68px) calc(100% - 1px) no-repeat,
+    var(--g-card);
+}
+html.blm-ios :is(.loading-indicator--background, .loading-indicator:not(.loading-indicator--background *)):not(.blm-i-projsel *)::after {
+  background: var(--g-fill);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect x='16' y='16' width='36' height='12' rx='6'/%3E%3Crect x='68' y='16' width='44%25' height='12' rx='6'/%3E%3Crect x='84%25' y='11' width='64' height='22' rx='11'/%3E%3Crect x='16' y='60' width='36' height='12' rx='6'/%3E%3Crect x='68' y='60' width='30%25' height='12' rx='6'/%3E%3Crect x='84%25' y='55' width='64' height='22' rx='11'/%3E%3Crect x='16' y='104' width='36' height='12' rx='6'/%3E%3Crect x='68' y='104' width='52%25' height='12' rx='6'/%3E%3Crect x='84%25' y='99' width='64' height='22' rx='11'/%3E%3C/svg%3E") 0 0 / 100% 132px repeat-y;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect x='16' y='16' width='36' height='12' rx='6'/%3E%3Crect x='68' y='16' width='44%25' height='12' rx='6'/%3E%3Crect x='84%25' y='11' width='64' height='22' rx='11'/%3E%3Crect x='16' y='60' width='36' height='12' rx='6'/%3E%3Crect x='68' y='60' width='30%25' height='12' rx='6'/%3E%3Crect x='84%25' y='55' width='64' height='22' rx='11'/%3E%3Crect x='16' y='104' width='36' height='12' rx='6'/%3E%3Crect x='68' y='104' width='52%25' height='12' rx='6'/%3E%3Crect x='84%25' y='99' width='64' height='22' rx='11'/%3E%3C/svg%3E") 0 0 / 100% 132px repeat-y;
+  animation: blm-i-sk-pulse 1.1s ease-in-out infinite alternate;
+}
+@keyframes blm-i-sk-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes blm-i-sk-pulse { from { opacity: 1; } to { opacity: .45; } }
+html.blm-ios.blm-no-anim :is(.loading-indicator--background, .loading-indicator, .loading-indicator--background::after, .loading-indicator::after) { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  html.blm-ios :is(.loading-indicator--background, .loading-indicator, .loading-indicator--background::after, .loading-indicator::after) { animation: none !important; }
 }
