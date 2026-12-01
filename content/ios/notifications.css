@@ -153,7 +153,15 @@ html.blm-ios-notif .op-ian-item .op-bubble,
 html.blm-ios-notif #main-menu :is(.selected, [aria-current]) .op-bubble {
   background: var(--g-accent) !important; color: var(--g-on-accent, #fff) !important;
 }
-/* The row's count: a small round accent badge, its number always readable */
+/* Reason count ("watcher 2"): a quiet grey capsule beside the reason */
+html.blm-ios-notif .op-ian-item .op-ian-item--reason-count {
+  display: inline-flex !important; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 5px !important; box-sizing: border-box; margin: 0 !important;
+  background: var(--g-fill) !important; color: var(--g-text2) !important;
+  border: 0 !important; border-radius: 999px !important;
+  font: 600 11px/1 var(--g-font) !important; font-variant-numeric: tabular-nums;
+}
+/* The row's count:a small round accent badge, its number always readable */
 html.blm-ios-notif .op-ian-item .op-bubble { min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px !important; }
 html.blm-ios-notif .op-bubble * { color: inherit !important; font: inherit !important; background: transparent !important; }
 
@@ -175,3 +183,9 @@ html.blm-ios-notif :is(.op-ian-center--empty-state, .blm-i-empty-state) :is(h1, 
 @media (prefers-reduced-motion: reduce) {
   html.blm-ios-notif .op-ian-item, html.blm-ios-notif .op-ian-item * { transition: none !important; }
 }
+
+/* ── Compact layout (html.blm-ios-compact) ───────────────────────────────── */
+html.blm-ios-compact.blm-ios-notif .toolbar-container :is(.title-container, .title-container *, h2) { font-size: 24px !important; }
+html.blm-ios-compact.blm-ios-notif .toolbar-container { margin-bottom: 8px; }
+html.blm-ios-compact.blm-ios-notif .op-ian-item { padding: 8px 14px 8px 32px !important; }
+html.blm-ios-compact.blm-ios-notif .op-ian-item:not(.op-ian-item_read)::before { top: 15px; }

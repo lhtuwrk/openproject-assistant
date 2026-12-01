@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [1.6.3]
 
 ### Added
+- iOS style: a Compact layout switch (Settings → Appearance and Quick settings, off by default) tightens rows, cards, margins and large titles on the work-package list and page, Backlogs, notifications, projects and wiki, so more fits on screen.
 - The page-loading indicator now matches the style: iOS style, Jira style and UI 2.0 draw the OpenProject mark as a single line (iOS on a frosted veil) instead of OpenProject's five blue bars. Going back from a work package to the list now refreshes the list quietly, with no loading veil over it.
 - Pins: you can now pin any link, not just sprints — right-click a link (or the page) and choose Pin this link / Pin this page, or press the + beside your pins to pin the page you're on. Rename a pin, give it a colour from the pencil on its tab, and drag pins to reorder them (a line shows where it will land and the others slide aside). Pins now match each style — frosted spring pills in iOS, glass with a glow and shine in UI 2.0, flat tabs with a coloured underbar in Jira style — and the pin for the page you're on is outlined.
 - iOS style: each row of Child work items ends in a small trash button that deletes the child after an iOS-style confirmation; a child that isn't a Task asks a second time, since deleting it also deletes the work packages under it. Shown only for children you are allowed to delete.

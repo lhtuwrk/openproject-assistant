@@ -838,3 +838,13 @@ html.blm-ios-wp.blm-i-open-field .work-package-table :is(td.assignee, td.respons
   html.blm-ios-wp.blm-i-open-priority .ng-dropdown-panel { animation: none !important; }
   html.blm-ios-wp .work-package-table td.status ng-select.ng-select:has(.ng-value-label:empty) .ng-arrow-wrapper .ng-arrow { animation: none; border-right-color: var(--g-text3) !important; opacity: .5; }
 }
+
+/* ── Compact layout (html.blm-ios-compact) ─────────────────────────────────
+   Row height comes from --g-row (tokens.css); these trim the padding around it. */
+html.blm-ios-compact.blm-ios-wp .toolbar-container .title-container,
+html.blm-ios-compact.blm-ios-wp .toolbar-container .title-container *,
+html.blm-ios-compact.blm-ios-wp .toolbar-container h2 { font-size: 22px; }
+html.blm-ios-compact.blm-ios-wp .work-package-table tbody td { padding: 0 8px; }
+html.blm-ios-compact.blm-ios-wp .work-package-table tbody tr[class*="group-header"] > td { padding: 12px 6px 4px; }
+html.blm-ios-compact.blm-ios-wp .work-package-table tbody tr[class*="group-header"]:first-child > td { padding-top: 4px; }
+html.blm-ios-compact.blm-ios-wp .blm-i-menu:not(#blm-x) .menu-item { min-height: 32px; gap: 12px; padding: 0 12px !important; }
