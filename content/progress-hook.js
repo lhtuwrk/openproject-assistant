@@ -966,6 +966,7 @@
     assignee: /^\/api\/v3\/(users|groups|placeholder_users)\/\d+$/,
     responsible: /^\/api\/v3\/(users|groups|placeholder_users)\/\d+$/,
     parent:   /^\/api\/v3\/work_packages\/\d+$/,    // Add existing child
+    version:  /^\/api\/v3\/versions\/\d+$/,         // bulk-select.js Defer
   };
 
   // A child's write also bumps its parent's lockVersion (derived progress, dates).
@@ -996,7 +997,7 @@
       ? typeof d.value === 'string' && d.value.trim() !== '' && d.value.length <= 255
       : WRITE_HREF[d.field] && (
           (typeof d.href === 'string' && WRITE_HREF[d.field].test(d.href)) ||
-          (d.href === null && (d.field === 'assignee' || d.field === 'responsible')));
+          (d.href === null && ['assignee', 'responsible', 'version'].includes(d.field)));
     if (!/^\d+$/.test(String(d.id)) || !hrefOk) { reply({ ok: false, message: 'invalid request' }); return; }
 
     try {

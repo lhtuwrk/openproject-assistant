@@ -516,3 +516,12 @@ html.blm-ios-wiki .op-file-list--item .blm-i-thumb:focus-visible { outline: 2px 
   html.blm-ios-wiki .blm-i-att-chev, html.blm-ios-wiki .blm-i-att-toggle { transition: none; }
   html.blm-ios-wiki .blm-i-lightbox * { transition: none !important; }
 }
+
+/* ── Compact layout (html.blm-ios-compact) ───────────────────────────────── */
+html.blm-ios-compact.blm-ios-wiki .toolbar-container { margin-bottom: 10px; }
+html.blm-ios-compact.blm-ios-wiki .toolbar-container :is(.title-container, .title-container *, h2) { font-size: 24px !important; }
+html.blm-ios-compact.blm-ios-wiki .wiki-content { margin: 0 0 14px !important; padding: 18px 22px !important; }
+html.blm-ios-compact.blm-ios-wiki table.generic-table tbody td { height: 34px; padding: 0 12px !important; }
+@media (max-width: 760px) {
+  html.blm-ios-compact.blm-ios-wiki .wiki-content { padding: 14px 14px !important; }
+}

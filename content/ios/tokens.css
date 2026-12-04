@@ -95,3 +95,7 @@ html.blm-ios[data-blm-ios-theme="dark"] {
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   html.blm-ios { --g-surface: var(--g-surface-solid); --g-grouped: var(--g-grouped-solid); --g-blur: none; }
 }
+
+/* Compact layout (__blm_ios_compact): ios.js adds html.blm-ios-compact. Rows read
+   --g-row; each page's sheet ends with its own "Compact layout" section. */
+html.blm-ios.blm-ios-compact { --g-row: 34px; --g-radius-card: 10px; }

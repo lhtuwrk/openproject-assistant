@@ -1505,3 +1505,32 @@ html.blm-ios-wp .work-packages--details.blm-i-switching { opacity: .55; transiti
 @media (prefers-reduced-motion: reduce) {
   html.blm-ios-wp .work-packages--details { transition: none !important; }
 }
+
+/* ── Compact layout (html.blm-ios-compact) ─────────────────────────────────
+   Field and child rows take --g-row (tokens.css); these trim cards, gaps and
+   section margins. */
+html.blm-ios-compact.blm-ios-wp .work-packages--details--subject .inline-edit--display-field.subject { font-size: 22px !important; }
+html.blm-ios-compact.blm-ios-wp .work-packages--details .work-packages--details--subject .inline-edit--display-field.subject { font-size: 19px !important; }
+html.blm-ios-compact.blm-ios-wp .wp-info-wrapper { margin-bottom: 12px; }
+html.blm-ios-compact.blm-ios-wp .description-group { padding: 10px 14px; margin: 0 0 16px; }
+html.blm-ios-compact.blm-ios-wp .attributes-group:not(.description-group) { margin: 0 0 16px !important; }
+html.blm-ios-compact.blm-ios-wp .attributes-group--header { padding: 0 14px 4px !important; }
+html.blm-ios-compact.blm-ios-wp .wp-attribute-group--attribute.attributes-key-value { gap: 10px; padding: 0 10px 0 14px !important; }
+html.blm-ios-compact.blm-ios-wp .detail-activity .activity-date { margin: 10px 0 4px !important; padding: 0 14px !important; }
+html.blm-ios-compact.blm-ios-wp .detail-activity .op-user-activity { margin: 0 0 6px !important; padding: 8px 12px !important; }
+html.blm-ios-compact.blm-ios-wp .work-packages--activity--add-comment { margin-top: 8px; }
+html.blm-ios-compact.blm-ios-wp .work-packages--show-view .work-packages-full-view--split-container:has(> .blm-jx-side) {
+  column-gap: 20px; padding: 0 16px 20px;
+}
+html.blm-ios-compact.blm-ios-wp .blm-jx-side { padding-top: 10px; }
+html.blm-ios-compact.blm-ios-wp .blm-jx-side .wp-info-wrapper { margin: 0 0 14px !important; }
+html.blm-ios-compact.blm-ios.blm-ios-wp .blm-jx-children { margin: 0 0 16px; }
+html.blm-ios-compact.blm-ios.blm-ios-wp .blm-jx-children-head { padding: 0 4px 6px 14px; }
+html.blm-ios-compact.blm-ios.blm-ios-wp .blm-jx-children li { gap: 10px; padding: 0 10px 0 14px; }
+html.blm-ios-compact.blm-ios.blm-ios-wp .blm-jx-children-empty { padding: 8px 14px; }
+html.blm-ios-compact.blm-ios-wp [data-blm-i-rel-list] { margin: 0 0 12px; }
+html.blm-ios-compact.blm-ios-wp .relation-row--grid { min-height: 38px; padding: 3px 8px 3px 14px !important; }
+html.blm-ios-compact.blm-ios-wp :is(wp-watchers-tab, .detail-panel-watchers) [data-blm-i-watch-list] { margin: 2px 0 12px !important; }
+html.blm-ios-compact.blm-ios-wp :is(wp-watchers-tab, .detail-panel-watchers) wp-watcher-entry > * {
+  min-height: 38px; padding: 3px 10px 3px 14px !important;
+}

@@ -916,6 +916,8 @@ async function doRegisterHostScripts() {
   await chrome.scripting.registerContentScripts([
     { id: `${HOST_SCRIPT_PREFIX}content`, matches: [`${host}/projects/*/work_packages*`],
       js: ['content/content.js'], runAt: 'document_idle' },
+    { id: `${HOST_SCRIPT_PREFIX}bulk`, matches: [`${host}/projects/*/work_packages*`],
+      js: ['content/bulk-select.js'], runAt: 'document_idle' },
     { id: `${HOST_SCRIPT_PREFIX}assistant`, matches: [`${host}/projects/*/work_packages*`],
       js: ['content/assistant-fab.js'], runAt: 'document_idle' },
     // Only the chosen skin is registered: a skin's CSS costs style time on every

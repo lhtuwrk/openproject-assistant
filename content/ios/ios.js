@@ -14,6 +14,7 @@ globalThis.__blmIosLoaded = true;
 
 const CFG_IOS   = '__blm_ios';
 const CFG_THEME = '__blm_theme';   // 'dark' | 'light', mirrored from the Settings theme picker
+const CFG_COMPACT = '__blm_ios_compact';   // Compact layout (Settings / Quick settings)
 const ROOT_CLASS = 'blm-ios';
 const WP_CLASS   = 'blm-ios-wp';
 const BL_CLASS   = 'blm-ios-bl';
@@ -21,6 +22,7 @@ const LOGIN_CLASS = 'blm-ios-login';
 const PROJECTS_CLASS = 'blm-ios-projects';
 const NOTIF_CLASS = 'blm-ios-notif';
 const WIKI_CLASS = 'blm-ios-wiki';
+const COMPACT_CLASS = 'blm-ios-compact';
 
 // The switch and theme are cached in the host page's localStorage so the first
 // paint is already right; chrome.storage is async and lands after it.
@@ -28,6 +30,7 @@ const cached = (k) => { try { return localStorage.getItem(k); } catch { return n
 const cache  = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
 let enabled = cached(CFG_IOS) === '1';
 let theme = cached(CFG_THEME) === 'light' ? 'light' : 'dark';
+let compact = cached(CFG_COMPACT) === '1';
 
 const onWorkPackagePage = () => /\/work_packages(\/|$)/.test(location.pathname);
 const onBacklogsPage    = () => /\/backlogs(\/|$)/.test(location.pathname);
@@ -292,6 +295,85 @@ function tagPage() {
   }
 }
 
+// ── Favorite views: pinned first, then newest first ──────────────────────────
+// The sidebar's Favorite section lists saved views alphabetically, so the current
+// sprint ("Credit Utility 26.12.A") sits at the bottom. Here: views pinned to the
+// header (content/pinned-backlog.js, __blm_pinned_backlog) come first in pin order,
+// then names carrying a version ("25.03.A") grouped by the name before it and newest
+// first within each group, then the rest as listed.
+// Done with CSS `order` on a flex list (base.css, ul[data-blm-i-fav]), never by
+// moving the nodes, so OpenProject's own rendering of the list stays intact.
+const PINNED_KEY = '__blm_pinned_backlog';
+let pinnedHrefs = [];
+const FAV_TITLE_RE = /^favou?rite/i;
+const VERSION_RE = /\d+(?:\.\d+)+(?:\.[A-Za-z]+)?/;
+
+// What a sidebar link opens: its saved view when it has one, else path + query.
+function viewKey(href) {
+  try {
+    const u = new URL(href, location.origin);
+    const q = u.searchParams.get('query_id');
+    return q ? `q:${q}` : u.pathname + u.search;
+  } catch { return href; }
+}
+
+// Newest first: "26.12.A" before "26.11.B" before "26.11.A".
+function compareVersionsDesc(a, b) {
+  const x = a.split('.'), y = b.split('.');
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    if (x[i] === undefined) return 1;
+    if (y[i] === undefined) return -1;
+    const nx = /^\d+$/.test(x[i]), ny = /^\d+$/.test(y[i]);
+    const d = nx && ny ? Number(y[i]) - Number(x[i]) : y[i].localeCompare(x[i]);
+    if (d) return d;
+  }
+  return 0;
+}
+
+function favList(title) {
+  for (let s = title.nextElementSibling; s; s = s.nextElementSibling) {
+    if (s.matches('ul')) return s;
+    const ul = s.querySelector('ul');
+    if (ul) return ul;
+  }
+  return null;
+}
+
+function sortFavorites() {
+  const pinRank = new Map(pinnedHrefs.map((h, i) => [viewKey(h), i]));
+  for (const t of document.querySelectorAll('#main-menu [class*="sidemenu--title"]')) {
+    if (!FAV_TITLE_RE.test(t.textContent.trim())) continue;
+    const ul = favList(t);
+    if (!ul) continue;
+    setAttr(ul, 'data-blm-i-fav', true);
+    const rows = [...ul.children].filter(li => li.matches('li')).map((li, i) => {
+      const a = li.querySelector('a[href]');
+      const name = (li.querySelector('[class*="item-title"]') ?? a ?? li).textContent.trim();
+      const m = name.match(VERSION_RE);
+      // the name before the version ("Credit Utility", "MB") keeps each product's sprints together
+      return { li, i, pin: a ? pinRank.get(viewKey(a.getAttribute('href'))) : undefined,
+        ver: m?.[0], prefix: m ? name.slice(0, m.index).trim().toLowerCase() : '' };
+    });
+    const group = new Map();   // prefix → position of its first row, so products keep the list's order
+    for (const r of rows) if (r.ver && !group.has(r.prefix)) group.set(r.prefix, r.i);
+    rows.sort((p, q) => {
+      if ((p.pin !== undefined) !== (q.pin !== undefined)) return p.pin !== undefined ? -1 : 1;
+      if (p.pin !== undefined) return p.pin - q.pin;
+      if (!!p.ver !== !!q.ver) return p.ver ? -1 : 1;
+      if (!p.ver) return p.i - q.i;
+      return group.get(p.prefix) - group.get(q.prefix) || compareVersionsDesc(p.ver, q.ver) || p.i - q.i;
+    });
+    rows.forEach(({ li }, n) => { if (li.style.order !== String(n)) li.style.order = String(n); });
+  }
+}
+
+function untagFavorites() {
+  for (const ul of document.querySelectorAll('[data-blm-i-fav]')) {
+    ul.removeAttribute('data-blm-i-fav');
+    for (const li of ul.children) li.style.removeProperty('order');
+  }
+}
+
 function setAttr(el, name, on) {
   if (on) { if (!el.hasAttribute(name)) el.setAttribute(name, ''); }
   else if (el.hasAttribute(name)) el.removeAttribute(name);
@@ -328,6 +410,7 @@ function untagCells() {
     .forEach(el => el.classList.remove('blm-i-committing', 'blm-i-shake', 'blm-i-flash', 'blm-i-opening', 'blm-i-switching', 'blm-i-pressed'));
   untagThumbs();
   untagWikiActions();
+  untagFavorites();
 }
 
 // ── Wiki attachments: image previews ──────────────────────────────────────────
@@ -811,6 +894,7 @@ function schedule() {
     if (onWikiPage()) { tagAttachmentToggles(); tagThumbs(); tagWikiActions(); }
     if (!(onWorkPackagePage() || onBacklogsPage() || onNotificationsPage())) return;
     tagPage();
+    sortFavorites();
     for (const root of roots) tagIn(root);
     syncOpening();
   });
@@ -846,6 +930,9 @@ function apply() {
   for (const [cls, on] of Object.entries(want)) {
     if (root.classList.contains(cls) !== on) root.classList.toggle(cls, on);
   }
+  // Compact is spacing only: kept out of `want` so a toggle needs no re-tagging pass.
+  const comp = enabled && compact;
+  if (root.classList.contains(COMPACT_CLASS) !== comp) root.classList.toggle(COMPACT_CLASS, comp);
   // own attribute: jira-skin.js deletes data-blm-theme when it switches off
   if (enabled) { if (root.dataset.blmIosTheme !== theme) root.dataset.blmIosTheme = theme; }
   else if ('blmIosTheme' in root.dataset) delete root.dataset.blmIosTheme;
@@ -923,11 +1010,14 @@ document.addEventListener('mousedown', (e) => {
 }, true);
 
 apply();   // document_start: right theme before first paint
-chrome.storage.local.get([CFG_IOS, CFG_THEME]).then(s => {
+chrome.storage.local.get([CFG_IOS, CFG_THEME, CFG_COMPACT, PINNED_KEY]).then(s => {
+  pinnedHrefs = Array.isArray(s[PINNED_KEY]) ? s[PINNED_KEY].map(p => p.href) : [];
   enabled = s[CFG_IOS] ?? false;
   theme = s[CFG_THEME] === 'light' ? 'light' : 'dark';
+  compact = s[CFG_COMPACT] ?? false;
   cache(CFG_IOS, enabled ? '1' : '0');
   cache(CFG_THEME, theme);
+  cache(CFG_COMPACT, compact ? '1' : '0');
   apply();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -939,6 +1029,15 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (CFG_THEME in changes) {
     theme = changes[CFG_THEME].newValue === 'light' ? 'light' : 'dark';
     cache(CFG_THEME, theme);
+  }
+  if (CFG_COMPACT in changes) {
+    compact = changes[CFG_COMPACT].newValue ?? false;
+    cache(CFG_COMPACT, compact ? '1' : '0');
+  }
+  if (PINNED_KEY in changes) {
+    const list = changes[PINNED_KEY].newValue;
+    pinnedHrefs = Array.isArray(list) ? list.map(p => p.href) : [];
+    schedule();   // re-sort the Favorite list
   }
   apply();
 });

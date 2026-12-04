@@ -162,3 +162,9 @@ html.blm-ios-projects .op-pagination--item_current {
   html.blm-ios-projects table.generic-table *,
   html.blm-ios-projects .toolbar-container * { transition: none !important; }
 }
+
+/* ── Compact layout (html.blm-ios-compact) ───────────────────────────────── */
+html.blm-ios-compact.blm-ios-projects .toolbar-container { margin-bottom: 10px; }
+html.blm-ios-compact.blm-ios-projects .toolbar-container :is(.title-container, .title-container *, h2) { font-size: 24px !important; }
+html.blm-ios-compact.blm-ios-projects :is(.project-filters, .op-filters-form, .advanced-filters--container) { padding: 10px 12px !important; margin-bottom: 10px; }
+html.blm-ios-compact.blm-ios-projects table.generic-table tbody td { height: 34px; padding: 0 12px !important; }
