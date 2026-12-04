@@ -243,6 +243,8 @@ function toCard(wp) {
 }
 
 const levelOf = card => LEVEL_DEFS.find(l => l.match?.(card))?.key ?? null;
+/** The level a story is dealt into: the one you moved it to by hand, else the one its rule picks. */
+const levelFor = card => { const m = s.moved?.[card.id]; return m && DEF[m] && !DEF[m].isBreak && !DEF[m].of ? m : levelOf(card); };
 const PRIORITY_RANK = p => isImmediate({ priority: p }) ? 0 : /\bhigh\b/i.test(p) ? 1 : /normal|medium/i.test(p) ? 2 : 3;
 
 /**
@@ -291,6 +293,7 @@ function freshSession(prev) {
   return {
     v: 1,
     sortBy: prev?.sortBy ?? 'priority',   // priority · points · id: how stories are ordered inside a level
+    moved: {},                            // wpId -> levelKey: stories moved to another level by hand
     manual: prev?.manual ?? {},           // levelKey -> minutes the facilitator set by hand (otherwise from its target)
     splits: prev?.splits ?? {},           // levelKey -> story numbers where the level is cut in two (see rebuildParts)
     startAt: prev?.startAt ?? START_AT,   // the planning window: HH:MM, set in the lobby
@@ -327,7 +330,8 @@ const rt = {
   view: null,                  // 'all' while the story overview is open
   allFilter: 'all',            // all · open · done
   selected: null,              // wpId shown in the overview's detail
-  moreOpen: new Set(),         // levels whose "More filters" is open
+  openLevels: new Set(),       // levels whose story list is expanded in the lobby
+  moreOpen: new Set(),        // levels whose "More filters" is open
   tab: 'desc',                 // desc · sub · rel · files
   saving: new Set(),           // `${wpId}:${field}` writes in flight
   writeErr: new Map(),         // `${wpId}:${field}` -> message
@@ -480,7 +484,7 @@ function syncOrder(key) {
   // doesn't also join this one until the next real deal.
   const placed = new Set(Object.entries(s.order).filter(([k]) => k !== key).flatMap(([, ids]) => ids));
   const fresh = [...rt.cards.values()]
-    .filter(c => levelOf(c) === key && !placed.has(c.id))
+    .filter(c => levelFor(c) === key && !placed.has(c.id))
     .sort((a, b) => (s.sortBy === 'points' ? (b.points ?? -1) - (a.points ?? -1) : s.sortBy === 'id' ? 0 : byPriority(a, b)) || Number(a.id) - Number(b.id))
     .map(c => c.id);
   const kept = (s.order[key] ?? []).filter(id => rt.cards.has(id) || s.decisions[id]);
@@ -1710,6 +1714,151 @@ addEventListener('resize', closeCtx);
 addEventListener('blur', closeCtx);
 addEventListener('scroll', e => { if (ctxEl && !ctxEl.contains(e.target)) closeCtx(); }, true);
 
+// ─── Move a story to another level by hand (lobby) ────────────────────────────
+
+function moveStoryTo(id, target) {
+  const card = rt.cards.get(id);
+  if (s.phase !== 'lobby' || !card || !target || !DEF[target] || DEF[target].isBreak) return render();
+  const base = DEF[target].of ?? target;
+  const from = levelKeyOf(id);
+  s.moved = { ...s.moved };
+  if (levelOf(card) === base) delete s.moved[id]; else s.moved[id] = base;
+  for (const k of Object.keys(s.order)) s.order[k] = s.order[k].filter(x => x !== id);
+  for (const l of PLAY_LEVELS) syncOrder(l.key);
+  save(); render();
+  announce(`${card.subject} moved to ${DEF[base].name}${from ? ` from ${DEF[from].name}` : ''}`);
+}
+
+// ─── Copy / paste the whole setup (lobby) ─────────────────────────────────────
+// Grouping rules, level order, splits, minutes, breaks, window, sort and hand-moved stories.
+
+const SETUP_TAG = 'blm-planning-setup';
+
+function exportSetup() {
+  return JSON.stringify({ tag: SETUP_TAG, v: 1,
+    rules: ruleDefs.map(({ key, name, labels, priority, type, status, assignee, custom, isBreak, rate }) =>
+      ({ key, name, labels, priority, type, status, assignee, custom, rate, ...(isBreak && custom ? { isBreak } : {}) })),
+    levelOrder: s.levelOrder, splits: s.splits, manual: s.manual, budgets: s.budgets,
+    startAt: s.startAt, endAt: s.endAt, sortBy: s.sortBy, moved: s.moved ?? {} }, null, 1);
+}
+
+/** Applies pasted setup text; returns an error message or ''. */
+function importSetup(text) {
+  let d;
+  try { d = JSON.parse(text); } catch { return 'That is not a copied setup.'; }
+  if (d?.tag !== SETUP_TAG || !Array.isArray(d.rules)) return 'That is not a copied setup.';
+  if (s.phase !== 'lobby') return 'Finish or end the quest first.';
+  const num = (v, max) => Math.max(0, Math.min(max, Math.round(Number(v)) || 0));
+  ruleDefs = mergeDefs(d.rules);
+  setDefs(ruleDefs);
+  persistRules();
+  s.splits = {};
+  for (const [k, cuts] of Object.entries(d.splits ?? {})) if (DEF[k] && !DEF[k].isBreak && Array.isArray(cuts)) s.splits[k] = cuts;
+  s.manual = {};
+  for (const [k, v] of Object.entries(d.manual ?? {})) if (/^[\w~-]+$/.test(k) && v !== '' && v !== null && Number.isFinite(Number(v))) s.manual[k] = num(v, 300);
+  s.budgets = Object.fromEntries(LEVEL_DEFS.map(l => [l.key, l.min ?? 0]));
+  for (const l of LEVEL_DEFS.filter(x => x.isBreak)) if (d.budgets?.[l.key] !== undefined) s.budgets[l.key] = num(d.budgets[l.key], 180);
+  s.levelOrder = Array.isArray(d.levelOrder) ? d.levelOrder.map(String) : [];
+  if (/^\d{2}:\d{2}$/.test(d.startAt)) s.startAt = d.startAt;
+  if (/^\d{2}:\d{2}$/.test(d.endAt)) s.endAt = d.endAt;
+  if (['priority', 'points', 'id'].includes(d.sortBy)) s.sortBy = d.sortBy;
+  s.moved = {};
+  for (const [id, k] of Object.entries(d.moved ?? {})) if (DEF[k] && !DEF[k].isBreak && !DEF[k].of) s.moved[String(id)] = k;
+  s.order = {};
+  applyOrder();
+  for (const l of PLAY_LEVELS) syncOrder(l.key);
+  save(); render();
+  return '';
+}
+
+let pasteEl = null;
+function closePaste() { pasteEl?.remove(); pasteEl = null; }
+
+function askPasteSetup(at) {
+  if (s.phase !== 'lobby') return;
+  closePaste();
+  pasteEl = document.createElement('div');
+  pasteEl.className = 'split-pop';
+  pasteEl.setAttribute('role', 'dialog');
+  pasteEl.setAttribute('aria-label', 'Paste a setup');
+  pasteEl.innerHTML = `<h3>Paste a setup</h3>
+    <textarea class="ctrl" rows="6" style="width:320px" aria-label="Copied setup" placeholder="Paste the setup copied from another Planning page"></textarea>
+    <p class="muted warn-text" data-role="paste-err"></p>
+    <p class="muted">This replaces your grouping, order, splits, minutes and breaks.</p>
+    <div class="split-actions"><button type="button" class="ghost" data-role="paste-cancel">Cancel</button><button type="button" class="primary" data-role="paste-ok">Apply</button></div>`;
+  document.body.append(pasteEl);
+  const ta = pasteEl.querySelector('textarea'), err = pasteEl.querySelector('[data-role="paste-err"]');
+  pasteEl.querySelector('[data-role="paste-cancel"]').addEventListener('click', closePaste);
+  pasteEl.querySelector('[data-role="paste-ok"]').addEventListener('click', () => {
+    const msg = importSetup(ta.value.trim());
+    if (msg) err.textContent = msg; else { closePaste(); toast('Setup applied'); }
+  });
+  pasteEl.addEventListener('keydown', e => { if (e.key === 'Escape') closePaste(); e.stopPropagation(); });
+  const r = at.getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = pasteEl;
+  pasteEl.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+  pasteEl.style.top = `${Math.max(8, Math.min(r.bottom + 6, innerHeight - h - 8))}px`;
+  ta.focus();
+}
+document.addEventListener('mousedown', e => { if (pasteEl && !pasteEl.contains(e.target) && !e.target.closest('[data-act="setup-paste"]')) closePaste(); }, true);
+
+// Drag a story from an expanded level onto any level row (or its list) to move it there.
+let dragStory = null;
+const storyDropKey = e => {
+  const el = e.target.closest?.('[data-role="levels"] .lvl-row, [data-role="levels"] [data-drop-level]');
+  const key = el && (el.dataset.level ?? el.dataset.dropLevel);
+  return key && DEF[key] && !DEF[key].isBreak ? { el, key } : null;
+};
+const clearStoryDrop = () => document.querySelectorAll('.story-drop, .story-before, .story-after').forEach(r => r.classList.remove('story-drop', 'story-before', 'story-after'));
+const baseOf = key => DEF[key]?.of ?? key;
+/** The story row under the pointer, and whether the pointer is in its lower half. */
+const storyDropRow = e => {
+  const li = e.target.closest?.('[data-role="levels"] li[data-story]');
+  return li && li.dataset.story !== dragStory ? { li, after: e.clientY > li.getBoundingClientRect().top + li.offsetHeight / 2 } : null;
+};
+/** Puts a story before/after another one, moving it into that story's level first if it is elsewhere. */
+function placeStory(id, targetId, after) {
+  const to = levelKeyOf(targetId);
+  if (s.phase !== 'lobby' || !to || !rt.cards.has(id)) return;
+  if (baseOf(levelKeyOf(id)) !== baseOf(to)) moveStoryTo(id, to);
+  const base = baseOf(to);
+  const arr = (s.order[base] ?? []).filter(x => x !== id);
+  const at = arr.indexOf(targetId);
+  if (at < 0) return;
+  arr.splice(at + (after ? 1 : 0), 0, id);
+  s.order[base] = arr;
+  save(); render();
+}
+document.addEventListener('dragstart', e => {
+  const li = e.target.closest?.('li[data-story]');
+  if (!li || s.phase !== 'lobby') return;
+  dragStory = li.dataset.story;
+  li.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', dragStory);
+});
+document.addEventListener('dragover', e => {
+  const t = dragStory && storyDropKey(e);
+  if (!t) return;
+  e.preventDefault();
+  clearStoryDrop();
+  const r = storyDropRow(e);
+  if (r) r.li.classList.add(r.after ? 'story-after' : 'story-before');
+  else t.el.classList.add('story-drop');
+});
+document.addEventListener('drop', e => {
+  const t = dragStory && storyDropKey(e);
+  if (!t) return;
+  e.preventDefault();
+  const id = dragStory, r = storyDropRow(e);
+  dragStory = null; clearStoryDrop();
+  if (r) return placeStory(id, r.li.dataset.story, r.after);
+  if (levelKeyOf(id) !== (DEF[t.key].of ?? t.key)) moveStoryTo(id, t.key);
+});
+document.addEventListener('dragend', () => {
+  dragStory = null; clearStoryDrop();
+  document.querySelectorAll('li[data-story].dragging').forEach(r => r.classList.remove('dragging'));
+});
+
 function moveLevel(key, by) {
   const order = [...s.levelOrder];
   const i = order.indexOf(key), j = i + by;
@@ -2607,7 +2756,7 @@ function lobbyHtml() {
       <span class="grip" title="Drag to reorder" aria-hidden="true">${icon('grip')}</span>
       <span class="lvl-mark">${icon(lvlCls(l))}</span>
       ${text}
-      <span class="count num">${l.isBreak ? '' : rt.loading ? '…' : l.parts && l.part < l.parts
+      <span class="count num">${l.isBreak ? '' : `<button type="button" class="ghost icon expand" data-act="expand" data-key="${l.key}" aria-expanded="${rt.openLevels.has(l.key)}" title="Show the stories in this level" aria-label="Stories in ${esc(l.name)}">${rt.openLevels.has(l.key) ? '▾' : '▸'}</button>`}${l.isBreak ? '' : rt.loading ? '…' : l.parts && l.part < l.parts
         ? `<input class="ctrl num size" type="number" min="1" value="${plan.count[l.key]}" data-split-size="${l.key}" aria-label="Stories in ${esc(l.name)}" /> stories · ${eachMin(plan.each(l.key))} min each`
         : `${plan.count[l.key]} stories · ${eachMin(plan.each(l.key))} min each`}</span>
       <span class="when num" title="${esc(l.name)} runs from ${w.from} to ${w.to}">${rt.loading && !l.isBreak ? '…' : `${w.from}–${w.to}`}</span>
@@ -2619,8 +2768,24 @@ function lobbyHtml() {
         <button class="ghost icon" data-act="down" data-key="${l.key}" aria-label="Play ${esc(l.short)} later"${i === LEVELS.length - 1 ? ' disabled' : ''}>↓</button>
         ${own ? `<button class="ghost icon" data-act="break-remove" data-key="${l.key}" aria-label="Remove ${esc(l.name)}">×</button>` : ''}
       </span>
-    </div>`;
+    </div>${l.isBreak || !rt.openLevels.has(l.key) ? '' : storiesHtml(l)}`;
   };
+  const targets = PLAY_LEVELS.filter(l => !l.of);
+  function storiesHtml(l) {
+    const cards = levelIds(l.key).map(id => rt.cards.get(id)).filter(Boolean);
+    if (!cards.length) return '<div class="lvl-stories muted">No stories in this level.</div>';
+    return `<ul class="lvl-stories" data-drop-level="${l.key}">${cards.map(c => `<li draggable="true" data-story="${esc(c.id)}" title="Drag to reorder, or onto another level to move it">
+      <div class="all-row story-row">
+        <span class="num st-id">${esc(c.id)}</span>
+        <span class="a-subject" title="${esc(c.subject)}">${esc(c.subject)}</span>
+        <span class="st-who">${avatar(c.assigneeHref, c.assigneeName, c.assigneeHref)}<span>${esc(c.assigneeName || 'Unassigned')}</span></span>
+        <span class="st-status">${c.status ? `<span class="tag">${esc(c.status)}</span>` : ''}</span>
+        <span class="num st-pts">${c.points == null ? '–' : pts(c.points)}</span>
+        <span class="st-labels">${c.labels.map(x => `<span class="tag">${esc(x)}</span>`).join('')}</span>
+        <select class="ctrl" data-move-story="${esc(c.id)}" aria-label="Move #${esc(c.id)} to another level">
+          ${targets.map(t => `<option value="${t.key}"${t.key === (l.of ?? l.key) ? ' selected' : ''}>${s.moved?.[c.id] === t.key ? '✎ ' : ''}${esc(t.name)}</option>`).join('')}
+        </select></div></li>`).join('')}</ul>`;
+  }
   const rows = LEVELS.map(rowHtml).join('');
 
   const custom = s.levelOrder.join() !== DEFAULT_ORDER.join();
@@ -2637,6 +2802,8 @@ function lobbyHtml() {
         <div class="panel lvl-list" data-role="levels">${rows}</div>
         <p class="muted order-note">Drag a level (or use ↑ ↓) to change when it's played. Right-click a row for more actions. A story belongs to the first level whose rule it matches (new levels first, then goal, big three, Immediate, High); everything else lands in the last one.
           <button class="ghost" data-act="rules-edit" aria-pressed="${!!rt.editRules}">${rt.editRules ? 'Done editing' : 'Edit grouping'}</button>
+          <button class="ghost" data-act="setup-copy" title="Copy grouping, order, splits, minutes and breaks to share">Copy setup</button>
+          <button class="ghost" data-act="setup-paste" title="Paste a setup copied from someone else">Paste setup</button>
           <button class="ghost" data-act="break-add" data-at="${LEVELS.length}">+ Add break</button>
           ${s.projectId && s.versionId ? `<button class="ghost" data-act="new-story" title="Write a story into this sprint; it joins the level its priority and label put it in">+ New story</button>` : ''}
           ${rt.editRules ? '<button class="ghost" data-act="rule-add">+ Add level</button>' : ''}
@@ -3772,6 +3939,12 @@ async function onAction(act, el) {
     case 'rule-add': return addRule();
     case 'break-add': return addBreak(Number(el.dataset.at));
     case 'split': return askSplit(el.dataset.key, el);
+    case 'expand': { const k = el.dataset.key; rt.openLevels.has(k) ? rt.openLevels.delete(k) : rt.openLevels.add(k); return render(); }
+    case 'setup-copy':
+      try { await navigator.clipboard.writeText(exportSetup()); toast('Setup copied — paste it into Planning on another machine'); }
+      catch { toast("Couldn't copy to the clipboard"); }
+      return;
+    case 'setup-paste': return askPasteSetup(el);
     case 'min-auto': return setLevelMinutes(el.dataset.key, '');
     case 'merge': return mergeLevel(el.dataset.key);
     case 'break-remove': return removeBreak(el.dataset.key);
@@ -4183,6 +4356,7 @@ document.addEventListener('change', async e => {
     save(); render();
     return;
   }
+  if (t.dataset.moveStory) return moveStoryTo(t.dataset.moveStory, t.value);
   if (t.dataset.levelMin !== undefined) return setLevelMinutes(t.dataset.levelMin, t.value);
   if (t.dataset.splitSize) return setPartSize(t.dataset.splitSize, t.value);
   if (t.dataset.set === 'startAt' || t.dataset.set === 'endAt') {
