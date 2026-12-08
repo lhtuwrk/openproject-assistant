@@ -692,14 +692,14 @@
       height: calc(100dvh - 60px - var(--space-lg) - var(--space-2xl)); min-height: 420px;
     }
     .all-list-wrap { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: var(--space-sm); min-height: 0; }
-    .all-li { display: grid; grid-template-columns: 28px minmax(0, 1fr) 36px 6ch; align-items: stretch; border-bottom: 1px solid var(--border); }
+    .all-li { display: grid; grid-template-columns: 28px minmax(0, 1fr) 52px 6ch; align-items: stretch; border-bottom: 1px solid var(--border); }
     .all-li .all-row { border-bottom: none; }
     .all-group li:last-child { border-bottom: none; }
     .all-li .tick, .all-group h3 .tick { align-self: center; justify-self: center; margin: 0; accent-color: var(--accent); cursor: pointer; }
     .all-group h3 .tick { margin-inline-end: var(--space-xs); }
     .all-li.ticked { background: var(--accent-bg); }
     .bulk-bar { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; padding: var(--space-xs) var(--space-sm); background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius-md); }
-    .row-who { align-self: center; justify-self: center; width: 30px; height: 30px; padding: 0; border-radius: 50%; background: none; }
+    .row-who { align-self: center; justify-self: center; width: 100%; height: 30px; min-width: 0; padding: 0 4px; gap: 3px; justify-content: center; border-radius: var(--radius-pill); background: none; }
     .row-who:hover:not(.saving) { background: var(--surface2); }
     .row-who .avatar { width: 24px; height: 24px; font-size: 10px; }
     .row-pts { align-self: center; justify-self: center; padding-inline-end: var(--space-xs); }
