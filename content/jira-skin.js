@@ -19,6 +19,7 @@
 // and content.js declares some of the same names.
 (() => {
 'use strict';
+console.log('[blm] jira-skin.js loaded (status cache build)');
 
 const CFG_JIRA_SKIN = '__blm_jira_skin';
 const CFG_THEME     = '__blm_theme';   // 'dark' | 'light', mirrored from the Settings theme picker
@@ -2244,7 +2245,7 @@ async function fetchChildren(wpId) {
     assignee:     kid._links?.assignee?.title ?? '',
     assigneeHref: kid._links?.assignee?.href ?? null,
     projectHref:  kid._links?.project?.href ?? null,
-    editable:     !!(kid._links?.update || kid._links?.updateImmediately),
+    editable:    !!(kid._links?.update || kid._links?.updateImmediately),
     deletable:    !!kid._links?.delete,
   }));
 }
@@ -2252,12 +2253,16 @@ async function fetchChildren(wpId) {
 /** The child's edit-form schema: what OpenProject's own editor uses for its
  *  allowed statuses (workflow) and assignees. Read-only — a form POST saves nothing. */
 async function fetchSchema(kidId, lockVersion) {
-  lockVersion ??= (await getJson(`/api/v3/work_packages/${kidId}`)).lockVersion;
-  const res = await fetch(`${API_BASE}/api/v3/work_packages/${kidId}/form`, {
-    method: 'POST', credentials: 'include', headers: writeHeaders(), body: JSON.stringify({ lockVersion }),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return (await res.json())._embedded?.schema ?? {};
+  // A 409 means a concurrent write (e.g. status + assignee at once) bumped lockVersion: re-read it and retry quietly.
+  for (let attempt = 0; ; attempt++) {
+    if (lockVersion == null || attempt) lockVersion = (await getJson(`/api/v3/work_packages/${kidId}`)).lockVersion;
+    const res = await fetch(`${API_BASE}/api/v3/work_packages/${kidId}/form`, {
+      method: 'POST', credentials: 'include', headers: writeHeaders(), body: JSON.stringify({ lockVersion }),
+    });
+    if (res.status === 409 && attempt < 3) { console.log(`[blm] form 409 for #${kidId}, retry ${attempt + 1}`); await new Promise(r => setTimeout(r, 300 * (attempt + 1))); continue; }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json())._embedded?.schema ?? {};
+  }
 }
 
 /** [{ href, name }] for a schema field: inline allowedValues, or a link to a collection. */
@@ -2798,8 +2803,40 @@ function prefetchPeople(kids) {
   for (const h of projects) peopleFor(h)?.catch(() => { /* the picker retries */ });
 }
 
+// Allowed statuses cached by the work package's current status: the next-status list is
+// the same for (nearly) every work package in that status, so one answer serves them all.
+// shortcut: ignores type, role and assignee/author rules (OpenProject's workflow can differ
+// by them) and never expires; a workflow edit shows after a reload.
+const statusesByState = new Map();   // status href -> [{ href, name }]
+
+const stateKey = links => links?.status?.href ?? null;
+const statusHrefByName = new Map();   // status name -> href, learned from every loaded list
+
+function rememberStatuses(state, values) {
+  statusesByState.set(state, values);
+  for (const v of values) statusHrefByName.set(v.name, v.href);
+}
+
 async function loadOptions(kidId, field) {
+  console.log('[blm] picker loadOptions', kidId, field);
   const key = `${kidId}:${field}`;
+  // The state comes from one quick GET of the work package (the slow part is the form POST).
+  let state = null;
+  if (field === 'status' && !pendingWrites.has(`${kidId}:status`) && !pendingWrites.has(`${kidId}:assignee`)) {
+    state = childCache.get(viewWpId())?.find?.(k => k.id === kidId)?.statusHref ?? null;
+    if (!state) try { state = stateKey((await getJson(`/api/v3/work_packages/${kidId}`))._links); } catch { /* uncached path below */ }
+  }
+  if (state && statusesByState.has(state)) { console.log('[blm] statuses cache hit', kidId, state); return statusesByState.get(state); }
+  const t0 = performance.now();
+  const values = await loadOptionsUncached(kidId, field, key);
+  if (state) {
+    rememberStatuses(state, values);
+    console.log(`[blm] statuses cache miss ${kidId} ${state}: loaded ${values.length} in ${Math.round(performance.now() - t0)}ms`);
+  }
+  return values;
+}
+
+async function loadOptionsUncached(kidId, field, key) {
   if (field === 'assignee') {
     const fromProject = peopleFor(kidProject(kidId));
     if (fromProject) {
@@ -2923,7 +2960,7 @@ async function openPicker(button, target = null) {
   const kidId = target?.id ?? button.dataset.kid;
   const field = target?.field ?? button.dataset.field;
   if (!/^\d+$/.test(kidId ?? '') || !FIELD_LABEL[field]) return;
-  const page  = target ? {} : null;
+  const page  = target ? { el: button } : null;
 
   const pop = el('div', 'blm-jx-picker');
   const input = el('input');
@@ -3017,7 +3054,8 @@ const pageWrites = new Set();
 
 /** { el, id, field } for a click on one of those fields, else null. */
 function pageTarget(node) {
-  if (!skinEnabled || !onWorkPackagePage() || !(node instanceof Element)) return null;
+  // Any skin (Jira, iOS, UI 2.0): the picker is what gives the status cache and 409 retry.
+  if (!(layoutOn() || document.documentElement.classList.contains('blm-ui2')) || !onWorkPackagePage() || !(node instanceof Element)) return null;
   if (node.closest('.blm-jx-children, .blm-assign-cell, .blm-jx-picker')) return null;
   const btn = node.closest('wp-status-button button');
   if (btn) {
@@ -3037,6 +3075,13 @@ function pageTarget(node) {
 
 /** Options for a page field; sets page.current from the work package as it is now. */
 async function loadPageOptions(id, field, page) {
+  console.log('[blm] picker loadPageOptions', id, field);
+  // The status shown on the button names the cached list: no request at all on a hit.
+  if (field === 'status') {
+    const href = statusHrefByName.get(page.el?.textContent.trim());
+    const list = href && statusesByState.get(href);
+    if (list) { page.current = href; console.log('[blm] statuses cache hit (no request)', id, href); return list; }
+  }
   const known = field === 'assignee' ? peopleReady.get(pageProjects.get(id)) : null;
   const wp = await getJson(`/api/v3/work_packages/${id}`);
   page.current = wp._links?.[field]?.href ?? null;
@@ -3049,7 +3094,15 @@ async function loadPageOptions(id, field, page) {
       try { return await fromProject; } catch { /* fall back to the form below */ }
     }
   }
-  return allowedValues((await fetchSchema(id, wp.lockVersion))[field]);
+  const state = field === 'status' ? stateKey(wp._links) : null;
+  if (state && statusesByState.has(state)) { console.log('[blm] statuses cache hit', id, state); return statusesByState.get(state); }
+  const t0 = performance.now();
+  const values = await allowedValues((await fetchSchema(id, wp.lockVersion))[field]);
+  if (state) {
+    rememberStatuses(state, values);
+    console.log(`[blm] statuses cache miss ${id} ${state}: loaded ${values.length} in ${Math.round(performance.now() - t0)}ms`);
+  }
+  return values;
 }
 
 /** Dimmed while saving; OpenProject shows the saved value once its cache reloads.
