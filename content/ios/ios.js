@@ -194,6 +194,7 @@ const RULES = [
   ['[class*="activities"] li, [class*="activity-contents"] li', (li) => setAttr(li, 'data-blm-i-act', true)],
   ['#main-menu [class*="sidemenu--title"]', (t) => setClass(t, 'blm-i-side-title', true)],
   ['[class*="ian-center"] [class*="empty"]', (e) => setClass(e, 'blm-i-empty-state', true)],
+  ['.work-packages--show-view wp-breadcrumb', tagBreadcrumb],
 ];
 
 // Run every rule on `root`: its own matching ancestor (closest() includes root)
@@ -409,6 +410,7 @@ function untagCells() {
   document.querySelectorAll('.blm-i-committing, .blm-i-shake, .blm-i-flash, .blm-i-opening, .blm-i-switching, .blm-i-pressed')
     .forEach(el => el.classList.remove('blm-i-committing', 'blm-i-shake', 'blm-i-flash', 'blm-i-opening', 'blm-i-switching', 'blm-i-pressed'));
   untagThumbs();
+  untagBreadcrumb();
   untagWikiActions();
   untagFavorites();
 }
@@ -458,6 +460,40 @@ function tagThumbs() {
     li.prepend(link);
   }
 }
+// Detail page breadcrumb: "Project › #id" beside OpenProject's ancestors
+// (detail.css hides the Set/Change parent link).
+function tagBreadcrumb(bc) {
+  const m = location.pathname.match(/\/projects\/([^/]+)\/.*work_packages\/(\d+)/) || location.pathname.match(/()\/work_packages\/(\d+)/);
+  if (!bc.querySelector(':scope > .blm-i-crumbs')) {
+    const nav = document.createElement('nav');
+    nav.className = 'blm-i-crumbs';
+    nav.setAttribute('aria-label', 'Breadcrumb');
+    bc.prepend(nav);
+  }
+  const nav = bc.querySelector(':scope > .blm-i-crumbs');
+  const projName = document.querySelector('.op-app-header [class*="header-project-select"] [class*="text"], #projects-menu')?.textContent.trim() || m?.[1] || '';
+  const key = `${m?.[1]}|${m?.[2]}|${projName}`;
+  if (nav.dataset.key !== key) {
+    nav.dataset.key = key;
+    nav.replaceChildren();
+    if (m?.[1]) {
+      const a = document.createElement('a');
+      a.href = `/projects/${m[1]}/work_packages`;
+      a.textContent = projName;
+      nav.append(a);
+    }
+    if (m?.[2]) {
+      const id = document.createElement('span');
+      id.className = 'blm-i-crumb-id';
+      id.textContent = `#${m[2]}`;
+      nav.append(id);
+    }
+  }
+}
+function untagBreadcrumb() {
+  document.querySelectorAll('.blm-i-crumbs').forEach(el => el.remove());
+}
+
 function untagThumbs() {
   document.querySelector('.blm-i-lightbox')?.blmClose?.();
   document.querySelectorAll('.blm-i-thumb, .blm-i-att-toggle').forEach(el => el.remove());
