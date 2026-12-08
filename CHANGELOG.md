@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - Planning: in All stories, tick several stories (or a whole level, or shift-click a range) and plan, defer or reset them all at once, with one Undo.
 - Planning: All stories shows each story's points as an editable field.
+- Planning: All stories lets you assign a member from each row's avatar, or to every ticked story at once with Assign… in the bulk bar.
 - iOS style: a Compact layout switch (Settings → Appearance and Quick settings, off by default) tightens rows, cards, margins and large titles on the work-package list and page, Backlogs, notifications, projects and wiki, so more fits on screen.
 - Burndown: the Remaining area can be split into one coloured band per status, with each band named on the chart and in the legend (switch it with the Progress chip), so you see where the remaining points sit — specified, in progress, ready to test, suspended and so on — instead of one total.
 - Burndown: clicking a day has a new Progress tab listing that day's stories under their status, and the day's summary line shows the points left in every status.

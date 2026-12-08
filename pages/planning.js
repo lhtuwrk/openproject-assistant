@@ -3811,6 +3811,7 @@ function bulkBarHtml() {
   return `<div class="bulk-bar" role="group" aria-label="Bulk actions">
       <span class="bulk-n"><b class="num">${n}</b> selected</span>
       <button class="primary" data-act="bulk-plan">Planned</button><button data-act="bulk-defer">Defer</button>
+      <button type="button" class="pick bulk-who" data-pick="assignee" data-wp="${BULK_WHO}" aria-haspopup="listbox" aria-expanded="${pickSt?.wp === BULK_WHO}">Assign…</button>
       ${decided ? '<button data-act="bulk-reopen">Mark not planned</button>' : ''}
       <button class="ghost" data-act="bulk-clear">Clear</button></div>`;
 }
@@ -3827,8 +3828,8 @@ function allHtml() {
         <span class="chip ${st.key}">${st.key === 'plan' ? icon('check', 12) : ''}${esc(st.label)}</span>
         <span class="num muted">#${esc(id)}</span>
         <span class="a-subject">${esc(c.subject)}</span>
-        <span class="a-meta">${c.priority ? `<span class="tag">${esc(c.priority)}</span>` : ''}${avatar(c.assigneeHref, c.assigneeName, c.assigneeHref)}</span>
-      </button><span class="pts-field row-pts${savingCls(`${id}:storyPoints`)}"><input type="number" min="0" step="1" inputmode="numeric" data-field="points" data-wp="${esc(id)}"
+        <span class="a-meta">${c.priority ? `<span class="tag">${esc(c.priority)}</span>` : ''}</span>
+      </button><button type="button" class="pick row-who${savingCls(`${id}:assignee`)}" data-pick="assignee" data-wp="${esc(id)}" aria-haspopup="listbox" aria-expanded="${pickSt?.wp === id && pickSt.field === 'assignee'}" aria-label="Assignee of #${esc(id)}: ${esc(c.assigneeName || 'unassigned')}. Change">${avatar(c.assigneeHref, c.assigneeName, c.assigneeHref)}</button><span class="pts-field row-pts${savingCls(`${id}:storyPoints`)}"><input type="number" min="0" step="1" inputmode="numeric" data-field="points" data-wp="${esc(id)}"
         data-orig="${c.points ?? ''}" value="${c.points ?? ''}" placeholder="–" aria-label="Story points of #${esc(id)}" /></span></li>`;
     }).join('');
     return `<section class="all-group lvl-${lvlCls(l)}">
@@ -4243,9 +4244,14 @@ let pickEl = null;
 const PICK_SEARCH = { status: 'Search statuses', assignee: 'Search people', version: 'Search versions' };
 let pickSt = null;   // { field, wp, q, active, options }
 
+/** The picker's story id when it assigns every ticked story. */
+const BULK_WHO = '__ticked';
+
 function pickCurrent() {
   if (pickSt.field === 'version') return rt.ui.moveTo?.href ?? null;
+  if (pickSt.wp === BULK_WHO) return undefined;
   const L = details.get(pickSt.wp)?.wp?._links ?? {};
+  if (pickSt.field === 'assignee' && !details.get(pickSt.wp)?.wp) return rt.cards.get(pickSt.wp)?.assigneeHref ?? null;
   return L[pickSt.field]?.href ?? null;
 }
 
@@ -4327,6 +4333,10 @@ function choosePick(i) {
     return;
   }
   closePick({ refocus: true });
+  if (wp === BULK_WHO) {
+    for (const id of ticked()) if ((rt.cards.get(id)?.assigneeHref ?? null) !== (o.href ?? null)) writeField(id, 'assignee', o.href);
+    return;
+  }
   if (!same) writeField(wp, field, o.href);
 }
 
