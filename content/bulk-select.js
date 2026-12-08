@@ -1,5 +1,4 @@
-// bulk-select.js — checkboxes on work-package list rows plus actions on the
-// checked ones from the right-click menu: Defer moves them to another version. Runs on <host>/projects/*/work_packages*.
+// bulk-select.js — Defer on the work-package list's right-click menu: moves the row to another version. Runs on <host>/projects/*/work_packages*.
 'use strict';
 
 if (!window.__blmBulkSelect) {
@@ -54,7 +53,6 @@ if (!window.__blmBulkSelect) {
     tr.blm-bulk-out,tr.blm-bulk-out td{animation:blm-bulk-out .6s ease-in forwards;pointer-events:none}
     @media (prefers-reduced-motion:reduce){tr.blm-bulk-out,tr.blm-bulk-out td{animation-duration:.01s}tr.blm-bulk-busy td{animation:none}}
     tr.blm-bulk-gone{display:none!important}
-    .blm-bulk-cb{margin:0 6px 0 0;vertical-align:middle;cursor:pointer;accent-color:var(--g-accent,auto)}
   </style><form method="dialog"><div class="n"></div>
   <select class="ver" aria-label="Version"><option value="">Choose a version…</option></select>
   <div class="row"><button value="cancel">Cancel</button><button class="apply" value="ok" disabled>Defer</button></div></form>`;
@@ -184,19 +182,8 @@ if (!window.__blmBulkSelect) {
     if (!document.body.contains(dlg)) document.body.append(dlg);
     const menu = document.getElementById('work-package-context-menu');
     if (menu) extendMenu(menu);
-    for (const row of document.querySelectorAll('tr[data-work-package-id]')) {
-      if (row.querySelector('.blm-bulk-cb')) continue;
-      const id = row.dataset.workPackageId;
-      if (!/^\d+$/.test(id)) continue;
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.className = 'blm-bulk-cb';
-      cb.setAttribute('aria-label', `Select #${id}`);
-      cb.checked = picked.has(id);
-      cb.addEventListener('click', e => e.stopPropagation()); // don't open the split view
-      cb.addEventListener('change', () => { cb.checked ? picked.add(id) : picked.delete(id); loadVersions(); });
-      row.querySelector('td')?.prepend(cb);
-    }
+    // No checkboxes on the list: nothing there acts on a ticked row but Defer, which works on the right-clicked one.
+    document.querySelectorAll('.blm-bulk-cb').forEach(cb => cb.remove());
   }
 
   let t;
