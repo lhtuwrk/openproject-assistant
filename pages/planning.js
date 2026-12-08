@@ -334,7 +334,6 @@ const rt = {
   multi: new Set(),            // wpIds ticked in the overview for a bulk Planned / Defer
   lastTick: null,              // the last ticked wpId, the anchor of a shift-click range
   bulkConfirm: false,          // bulk Planned is asking about stories still New / Reopened
-  bulkPoints: '',              // the points typed in the bulk bar
   shiftDown: false,            // shift was held when the last tick was clicked
   moreOpen: new Set(),         // levels whose "More filters" is open
   tab: 'desc',                 // desc · sub · rel · files
@@ -3812,8 +3811,6 @@ function bulkBarHtml() {
   return `<div class="bulk-bar" role="group" aria-label="Bulk actions">
       <span class="bulk-n"><b class="num">${n}</b> selected</span>
       <button class="primary" data-act="bulk-plan">Planned</button><button data-act="bulk-defer">Defer</button>
-      <span class="bulk-pts"><input type="number" min="0" step="1" inputmode="numeric" data-role="bulk-points" value="${esc(rt.bulkPoints)}" placeholder="pts" aria-label="Story points for the ${n} selected" />
-      <button data-act="bulk-points"${rt.bulkPoints === '' ? ' disabled' : ''}>Set points</button></span>
       ${decided ? '<button data-act="bulk-reopen">Mark not planned</button>' : ''}
       <button class="ghost" data-act="bulk-clear">Clear</button></div>`;
 }
@@ -4058,15 +4055,6 @@ async function onAction(act, el) {
     case 'bulk-plan':    return decideTicked('plan');
     case 'bulk-plan-ok': return decideTicked('plan', true);
     case 'bulk-defer':   return decideTicked('defer');
-    case 'bulk-points': {
-      const n = Math.max(0, Math.round(Number(rt.bulkPoints)));
-      if (rt.bulkPoints === '' || !Number.isFinite(n)) return;
-      const ids = ticked();
-      rt.bulkPoints = '';
-      render();
-      for (const id of ids) if ((rt.cards.get(id)?.points ?? null) !== n) writeField(id, 'storyPoints', n);
-      return toast(`Story points set to ${n} on ${ids.length} ${ids.length === 1 ? 'story' : 'stories'}`);
-    }
     case 'bulk-reopen':  return reopenTicked();
     case 'bulk-cancel':  rt.bulkConfirm = false; return render();
     case 'bulk-clear':   rt.multi.clear(); rt.lastTick = null; rt.bulkConfirm = false; return render();
@@ -4184,11 +4172,6 @@ document.addEventListener('toggle', e => {
 }, true);
 
 document.addEventListener('input', e => {
-  if (e.target.dataset.role === 'bulk-points') {
-    rt.bulkPoints = e.target.value;
-    const b = document.querySelector('[data-act="bulk-points"]');
-    if (b) b.disabled = e.target.value === '';
-  }
   if (e.target.dataset.role === 'sub-subject') rt.sub.draft = e.target.value;
   if (e.target.dataset.role === 'chat-input' && rt.chat) rt.chat.draft = e.target.value;
   if (e.target.dataset.role === 'kid-edit-subject' && rt.kidEdit) rt.kidEdit.subject = e.target.value;
