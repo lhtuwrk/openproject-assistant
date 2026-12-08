@@ -331,7 +331,11 @@ const rt = {
   allFilter: 'all',            // all · open · done
   selected: null,              // wpId shown in the overview's detail
   openLevels: new Set(),       // levels whose story list is expanded in the lobby
-  moreOpen: new Set(),        // levels whose "More filters" is open
+  multi: new Set(),            // wpIds ticked in the overview for a bulk Planned / Defer
+  lastTick: null,              // the last ticked wpId, the anchor of a shift-click range
+  bulkConfirm: false,          // bulk Planned is asking about stories still New / Reopened
+  shiftDown: false,            // shift was held when the last tick was clicked
+  moreOpen: new Set(),         // levels whose "More filters" is open
   tab: 'desc',                 // desc · sub · rel · files
   saving: new Set(),           // `${wpId}:${field}` writes in flight
   writeErr: new Map(),         // `${wpId}:${field}` -> message
@@ -2000,8 +2004,8 @@ async function revertMove(ids) {
 /** The detail of a deferred decision: its reason and where it went. */
 const deferNote = dec => [dec.reason, dec.moved && `moved to ${dec.moved.name}`].filter(Boolean).join(' · ');
 
-function decide(card, d, extra = {}) {
-  hideToast();
+function decide(card, d, extra = {}, quiet = false) {
+  if (!quiet) hideToast();
   revertMove(s.decisions[card.id]?.moved?.ids);   // decided again: an earlier move no longer applies
   if (currentId() === card.id && s.phase === 'play' && !s.decisions[card.id]) flyOut(d);
   const level = levelKeyOf(card.id) ?? curLevel().key;
@@ -2021,6 +2025,7 @@ function decide(card, d, extra = {}) {
     }
     if (!undecided(level).length && !s.cursor[level]) pause();   // level cleared: the clock stops on the win
   }
+  if (quiet) return;
   save(); render();
   enterCard();
   announce(d === 'plan' ? `#${card.id} planned` : `#${card.id} deferred`);
@@ -2032,6 +2037,65 @@ function decide(card, d, extra = {}) {
 const statusOf = id => details.get(id)?.wp?._links?.status?.title ?? rt.cards.get(id)?.status ?? '';
 /** A New or Reopened story isn't ready yet; planning one is asked about first. */
 const needsConfirm = id => /^(new|reopened)$/i.test(statusOf(id).trim());
+
+/** The ticked stories that still exist in the sprint, in list order. */
+function ticked() {
+  return PLAY_LEVELS.flatMap(l => levelIds(l.key)).filter(id => rt.multi.has(id) && cardById(id));
+}
+
+/** Plans or defers every ticked story at once. Planning asks once when some are still New or Reopened. */
+function decideTicked(d, confirmed = false) {
+  const ids = ticked();
+  if (!ids.length) return;
+  if (d === 'plan' && !confirmed && ids.some(needsConfirm)) {
+    rt.bulkConfirm = true;
+    render();
+    document.querySelector('[data-act="bulk-plan-ok"]')?.focus();
+    return announce(`${ids.filter(needsConfirm).length} of ${ids.length} stories are still New or Reopened. Plan them anyway?`);
+  }
+  hideToast();
+  const before = new Map(ids.map(id => [id, s.decisions[id]]));
+  for (const id of ids) decide(cardById(id), d, {}, true);
+  rt.multi.clear(); rt.lastTick = null; rt.bulkConfirm = false;
+  save(); render();
+  const msg = `${ids.length} ${ids.length === 1 ? 'story' : 'stories'} ${d === 'plan' ? 'planned' : 'deferred'}`;
+  announce(msg);
+  toast(msg, 'Undo', () => {
+    for (const id of ids) {
+      if (before.get(id)) s.decisions[id] = before.get(id);
+      else delete s.decisions[id];
+      const at = s.history.lastIndexOf(id);
+      if (at >= 0) s.history.splice(at, 1);
+    }
+    save(); render(); hideToast();
+  });
+}
+
+/** Puts every ticked, decided story back to not planned. */
+function reopenTicked() {
+  for (const id of ticked().filter(x => s.decisions[x])) reopen(id);
+  rt.multi.clear(); rt.lastTick = null;
+  render();
+}
+
+/** Ticks or unticks a story; with shift, the whole run of rows since the last tick. */
+function tick(id, on, shift) {
+  const order = [...document.querySelectorAll('.all-row')].map(b => b.dataset.id);
+  const a = order.indexOf(rt.lastTick), b = order.indexOf(id);
+  const ids = shift && a >= 0 && b >= 0 ? order.slice(Math.min(a, b), Math.max(a, b) + 1) : [id];
+  for (const x of ids) on ? rt.multi.add(x) : rt.multi.delete(x);
+  rt.lastTick = id; rt.bulkConfirm = false;
+  render();
+}
+
+/** Ticks or unticks every story a level shows under the current filter. */
+function tickLevel(key, on) {
+  const f = rt.allFilter;
+  for (const id of levelIds(key).filter(x => cardById(x) && (f === 'all' || (f === 'done' ? s.decisions[x] : !s.decisions[x]))))
+    on ? rt.multi.add(id) : rt.multi.delete(id);
+  rt.bulkConfirm = false;
+  render();
+}
 
 /** Planned: at once, or after a confirmation when the story is still New or Reopened (asking again confirms). */
 function askPlan(card) {
@@ -3736,6 +3800,22 @@ function stateOf(id) {
   return { key: 'open', label: 'Not planned' };
 }
 
+/** The bar over the list while stories are ticked: plan, defer or reset them all. */
+function bulkBarHtml() {
+  const ids = ticked();
+  if (!ids.length) return '';
+  const n = ids.length, soft = ids.filter(needsConfirm).length, decided = ids.filter(id => s.decisions[id]).length;
+  if (rt.bulkConfirm) return `<div class="bulk-bar" role="group" aria-label="Confirm planning ${n} stories">
+      <span class="bulk-n">${soft} of ${n} still <b>New</b> or <b>Reopened</b>. Plan all anyway?</span>
+      <button class="primary" data-act="bulk-plan-ok">Plan ${n}</button><button class="ghost" data-act="bulk-cancel">Cancel</button></div>`;
+  return `<div class="bulk-bar" role="group" aria-label="Bulk actions">
+      <span class="bulk-n"><b class="num">${n}</b> selected</span>
+      <button class="primary" data-act="bulk-plan">Planned</button><button data-act="bulk-defer">Defer</button>
+      <button type="button" class="pick bulk-who" data-pick="assignee" data-wp="${BULK_WHO}" aria-haspopup="listbox" aria-expanded="${pickSt?.wp === BULK_WHO}">Assign…</button>
+      ${decided ? '<button data-act="bulk-reopen">Mark not planned</button>' : ''}
+      <button class="ghost" data-act="bulk-clear">Clear</button></div>`;
+}
+
 function allHtml() {
   const f = rt.allFilter;
   const groups = PLAY_LEVELS.map(l => {
@@ -3744,15 +3824,16 @@ function allHtml() {
     const done = ids.filter(id => s.decisions[id]).length;
     const rows = shown.map(id => {
       const c = rt.cards.get(id) ?? cardById(id), st = stateOf(id);
-      return `<li><button class="all-row${rt.selected === id ? ' sel' : ''}" data-act="select" data-id="${esc(id)}"${rt.selected === id ? ' aria-current="true"' : ''}>
+      return `<li class="all-li${rt.multi.has(id) ? ' ticked' : ''}"><input type="checkbox" class="tick" data-role="tick" data-id="${esc(id)}"${rt.multi.has(id) ? ' checked' : ''} aria-label="Select #${esc(id)}"><button class="all-row${rt.selected === id ? ' sel' : ''}" data-act="select" data-id="${esc(id)}"${rt.selected === id ? ' aria-current="true"' : ''}>
         <span class="chip ${st.key}">${st.key === 'plan' ? icon('check', 12) : ''}${esc(st.label)}</span>
         <span class="num muted">#${esc(id)}</span>
         <span class="a-subject">${esc(c.subject)}</span>
-        <span class="a-meta">${c.priority ? `<span class="tag">${esc(c.priority)}</span>` : ''}<span class="num">${c.points == null ? '–' : pts(c.points)}</span>${avatar(c.assigneeHref, c.assigneeName, c.assigneeHref)}</span>
-      </button></li>`;
+        <span class="a-meta">${c.priority ? `<span class="tag">${esc(c.priority)}</span>` : ''}</span>
+      </button><button type="button" class="pick row-who${savingCls(`${id}:assignee`)}" data-pick="assignee" data-wp="${esc(id)}" aria-haspopup="listbox" aria-expanded="${pickSt?.wp === id && pickSt.field === 'assignee'}" aria-label="Assignee of #${esc(id)}: ${esc(c.assigneeName || 'unassigned')}. Change">${avatar(c.assigneeHref, c.assigneeName, c.assigneeHref)}</button><span class="pts-field row-pts${savingCls(`${id}:storyPoints`)}"><input type="number" min="0" step="1" inputmode="numeric" data-field="points" data-wp="${esc(id)}"
+        data-orig="${c.points ?? ''}" value="${c.points ?? ''}" placeholder="–" aria-label="Story points of #${esc(id)}" /></span></li>`;
     }).join('');
     return `<section class="all-group lvl-${lvlCls(l)}">
-      <h3><span class="lvl-mark">${icon(lvlCls(l))}</span>${esc(l.short)} <span class="num muted">${done} / ${ids.length} planned</span></h3>
+      <h3>${shown.length ? `<input type="checkbox" class="tick" data-role="tick-level" data-key="${esc(l.key)}"${shown.every(id => rt.multi.has(id)) ? ' checked' : ''} aria-label="Select every story in ${esc(l.short)}">` : ''}<span class="lvl-mark">${icon(lvlCls(l))}</span>${esc(l.short)} <span class="num muted">${done} / ${ids.length} planned</span></h3>
       ${rows ? `<ul>${rows}</ul>` : `<p class="muted all-empty">${ids.length ? 'Nothing in this filter.' : 'No stories.'}</p>`}
     </section>`;
   }).join('');
@@ -3780,6 +3861,7 @@ function allHtml() {
           ${[['all', 'All'], ['open', 'Not planned'], ['done', 'Planned']].map(([k, label]) => `<button class="${f === k ? 'on' : ''}" data-act="filter" data-id="${k}" aria-pressed="${f === k}">${label}</button>`).join('')}
         </div>
       </div>
+      ${bulkBarHtml()}
       <div class="all-list" data-role="all-list">${groups}</div>
     </section>
     <section class="all-detail" data-role="all-detail" data-id="${esc(rt.selected ?? '')}">${sel ? selHead + detailHtml(rt.selected) : '<div class="panel empty">Pick a story to see it.</div>'}</section>
@@ -3971,6 +4053,12 @@ async function onAction(act, el) {
     case 'all':      return toggleAll();
     case 'select':   if (rt.selected === el.dataset.id) return; rt.selected = el.dataset.id; return render();
     case 'filter':   rt.allFilter = el.dataset.id; return render();
+    case 'bulk-plan':    return decideTicked('plan');
+    case 'bulk-plan-ok': return decideTicked('plan', true);
+    case 'bulk-defer':   return decideTicked('defer');
+    case 'bulk-reopen':  return reopenTicked();
+    case 'bulk-cancel':  rt.bulkConfirm = false; return render();
+    case 'bulk-clear':   rt.multi.clear(); rt.lastTick = null; rt.bulkConfirm = false; return render();
     case 'plan-sel': return sel && askPlan(sel);
     case 'defer-sel': return sel && decide(sel, 'defer');
     case 'reopen':   return rt.selected && reopen(rt.selected);
@@ -4156,9 +4244,14 @@ let pickEl = null;
 const PICK_SEARCH = { status: 'Search statuses', assignee: 'Search people', version: 'Search versions' };
 let pickSt = null;   // { field, wp, q, active, options }
 
+/** The picker's story id when it assigns every ticked story. */
+const BULK_WHO = '__ticked';
+
 function pickCurrent() {
   if (pickSt.field === 'version') return rt.ui.moveTo?.href ?? null;
+  if (pickSt.wp === BULK_WHO) return undefined;
   const L = details.get(pickSt.wp)?.wp?._links ?? {};
+  if (pickSt.field === 'assignee' && !details.get(pickSt.wp)?.wp) return rt.cards.get(pickSt.wp)?.assigneeHref ?? null;
   return L[pickSt.field]?.href ?? null;
 }
 
@@ -4240,6 +4333,10 @@ function choosePick(i) {
     return;
   }
   closePick({ refocus: true });
+  if (wp === BULK_WHO) {
+    for (const id of ticked()) if ((rt.cards.get(id)?.assigneeHref ?? null) !== (o.href ?? null)) writeField(id, 'assignee', o.href);
+    return;
+  }
   if (!same) writeField(wp, field, o.href);
 }
 
@@ -4314,11 +4411,13 @@ function commitSelect(t) {
   writeField(t.dataset.wp, t.dataset.field, t.value || null, t.dataset.parent || null);
 }
 let pickedWithPointer = null;
-document.addEventListener('pointerdown', e => { pickedWithPointer = isWpSelect(e.target) ? e.target : null; });
+document.addEventListener('pointerdown', e => { rt.shiftDown = e.shiftKey; pickedWithPointer = isWpSelect(e.target) ? e.target : null; });
 document.addEventListener('focusout', e => { if (isWpSelect(e.target)) commitSelect(e.target); });
 
 document.addEventListener('change', async e => {
   const t = e.target;
+  if (t.dataset.role === 'tick') { const shift = rt.shiftDown; rt.shiftDown = false; return tick(t.dataset.id, t.checked, shift); }
+  if (t.dataset.role === 'tick-level') return tickLevel(t.dataset.key, t.checked);
   if (t.dataset.role === 'ai-model') return setModel(t.value);   // the storage listener repaints with it
   if (isWpSelect(t)) {
     if (pickedWithPointer === t) commitSelect(t);
