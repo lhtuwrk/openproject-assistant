@@ -6,13 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [1.6.3]
 
 ### Added
-<<<<<<< HEAD
+- Planning: in All stories, tick several stories (or a whole level, or shift-click a range) and plan, defer or reset them all at once, with one Undo.
+- Planning: All stories shows each story's points as an editable field, and ticked stories can be given the same points in one go.
 - iOS style: a Compact layout switch (Settings → Appearance and Quick settings, off by default) tightens rows, cards, margins and large titles on the work-package list and page, Backlogs, notifications, projects and wiki, so more fits on screen.
-=======
 - Burndown: the Remaining area can be split into one coloured band per status, with each band named on the chart and in the legend (switch it with the Progress chip), so you see where the remaining points sit — specified, in progress, ready to test, suspended and so on — instead of one total.
 - Burndown: clicking a day has a new Progress tab listing that day's stories under their status, and the day's summary line shows the points left in every status.
 - Each day's story list (status and points) is now saved with the day's snapshot, so the Progress tab works for past days after a Refresh.
->>>>>>> a1e8ef88597e6499ea617567082136cd2055f5f1
 - The page-loading indicator now matches the style: iOS style, Jira style and UI 2.0 draw the OpenProject mark as a single line (iOS on a frosted veil) instead of OpenProject's five blue bars. Going back from a work package to the list now refreshes the list quietly, with no loading veil over it.
 - Pins: you can now pin any link, not just sprints — right-click a link (or the page) and choose Pin this link / Pin this page, or press the + beside your pins to pin the page you're on. Rename a pin, give it a colour from the pencil on its tab, and drag pins to reorder them (a line shows where it will land and the others slide aside). Pins now match each style — frosted spring pills in iOS, glass with a glow and shine in UI 2.0, flat tabs with a coloured underbar in Jira style — and the pin for the page you're on is outlined.
 - Settings → Appearance: "Type and priority as icons" (off by default) shows only the icon in the work-package list's Type and Priority columns, with the name on hover, and narrows both columns to fit (headed "T" and "P"), in Jira style and iOS style.
