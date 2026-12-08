@@ -333,6 +333,8 @@ const rt = {
   openLevels: new Set(),       // levels whose story list is expanded in the lobby
   multi: new Set(),            // wpIds ticked in the overview for a bulk Planned / Defer
   lastTick: null,              // the last ticked wpId, the anchor of a shift-click range
+  bulkFixed: null,             // bulk Fixed in version: the release being typed, or null while closed
+  bulkBusy: '',                // what a running bulk write is doing
   bulkConfirm: false,          // bulk Planned is asking about stories still New / Reopened
   shiftDown: false,            // shift was held when the last tick was clicked
   moreOpen: new Set(),         // levels whose "More filters" is open
@@ -2078,6 +2080,107 @@ function reopenTicked() {
   render();
 }
 
+/** Runs a bulk write one story at a time, then says how many were done, skipped or refused. */
+async function bulkRun(label, ids, work) {
+  if (rt.bulkBusy) return;
+  rt.bulkBusy = `${label}…`; render();
+  let ok = 0, skipped = 0; const failed = [];
+  for (const id of ids) {
+    try { (await work(id)) === false ? skipped++ : ok++; }
+    catch (err) { failed.push(`#${id}: ${err.code === 'NOT_AUTHENTICATED' ? "you're signed out of the backlog" : err.message}`); }
+  }
+  rt.bulkBusy = ''; rt.multi.clear(); rt.lastTick = null; render();
+  const msg = `${label}: ${ok} done${skipped ? `, ${skipped} skipped` : ''}${failed.length ? `, ${failed.length} failed (${failed[0]})` : ''}`;
+  announce(msg); toast(msg);
+}
+
+/** Moves every ticked story, and its open subtasks in this sprint, to another version; they count as deferred, so Undo brings them back. */
+function moveTicked(target) {
+  const ids = ticked();
+  if (!ids.length || !target?.href) return;
+  hideToast();
+  const before = new Map(ids.map(id => [id, s.decisions[id]]));
+  for (const id of ids) {
+    const card = cardById(id);
+    revertMove(s.decisions[id]?.moved?.ids);
+    decide(card, 'defer', { moved: { ...target, ids: [] } }, true);
+    moveStory(card, target);
+  }
+  rt.multi.clear(); rt.lastTick = null;
+  save(); render();
+  const msg = `${ids.length} ${ids.length === 1 ? 'story' : 'stories'} moved to ${target.name}`;
+  announce(msg);
+  toast(msg, 'Undo', () => {
+    for (const id of ids) {
+      revertMove(s.decisions[id]?.moved?.ids);
+      if (before.get(id)) s.decisions[id] = before.get(id); else delete s.decisions[id];
+      const at = s.history.lastIndexOf(id);
+      if (at >= 0) s.history.splice(at, 1);
+    }
+    save(); render(); hideToast();
+  });
+}
+
+/** Moves every ticked story to Resolved where its workflow allows it. */
+function resolveTicked() {
+  const ids = ticked();
+  if (!ids.length) return;
+  bulkRun('Resolve', ids, async id => {
+    if (/^resolved$/i.test(statusOf(id).trim())) return false;
+    const to = (await fetchAllowedStatuses(id)).find(o => /^resolved$/i.test(o.name.trim()));
+    if (!to) return false;
+    await writeField(id, 'status', to.href);
+    if (rt.writeErr.has(`${id}:status`)) throw new Error(rt.writeErr.get(`${id}:status`));
+  });
+}
+
+const FIXED_FIELD = 'customField7';   // "Fixed in version", a comma-separated list such as "2.47, 2.48"
+const releaseList = text => [...new Set(String(text ?? '').split(',').map(x => x.trim()).filter(Boolean))];
+
+/** Sprints since year 0 for a "YY.MM.A/B" name, or null. */
+function sprintIndex(name) {
+  const m = /(?:^|\D)(\d{4}|\d{2})\.(\d{1,2})\.([AB])(?![A-Za-z0-9])/i.exec(String(name ?? ''));
+  if (!m || +m[2] < 1 || +m[2] > 12) return null;
+  return ((+m[1] % 100) * 12 + +m[2] - 1) * 2 + (m[3].toUpperCase() === 'B' ? 1 : 0);
+}
+
+/** The release this sprint ships ("2.48"), counted from the Settings anchor; '' when unknown. */
+async function sprintRelease() {
+  const cfg = (await chrome.storage.local.get('__blm_fixed_version_cfg')).__blm_fixed_version_cfg;
+  const at = sprintIndex(s.versionName), base = sprintIndex(cfg?.sprint);
+  const m = /^\s*(\d+)\.(\d+)\s*$/.exec(String(cfg?.version ?? ''));
+  if (at == null || base == null || !m || +m[2] + at - base < 0) return '';
+  return `${m[1]}.${String(+m[2] + at - base).padStart(m[2].length, '0')}`;
+}
+
+/** Opens the bar's release box, filled with the sprint's release. */
+async function openFixed() {
+  rt.bulkFixed = '';
+  render();
+  rt.bulkFixed = await sprintRelease().catch(() => '');
+  render();
+  const input = document.querySelector('[data-role="bulk-fixed-val"]');
+  input?.focus(); input?.select();
+}
+
+/** Adds the typed release to Fixed in version on every ticked story, keeping what is there. */
+function applyFixed() {
+  const add = releaseList(document.querySelector('[data-role="bulk-fixed-val"]')?.value ?? rt.bulkFixed);
+  const ids = ticked();
+  if (!add.length || !ids.length) return;
+  rt.bulkFixed = null;
+  bulkRun('Fixed in version', ids, async id => {
+    const { schema, payload } = await fetchEditForm(id);
+    const field = schema[FIXED_FIELD];
+    if (!field?.writable) return false;
+    const formattable = field.type === 'Formattable';
+    const have = releaseList(formattable ? payload[FIXED_FIELD]?.raw : payload[FIXED_FIELD]);
+    if (add.every(x => have.includes(x))) return false;
+    const value = releaseList([...have, ...add].join(',')).join(', ');
+    await queueWrite(id, () => patchWorkPackage(id, { [FIXED_FIELD]: formattable ? { raw: value } : value }));
+  });
+}
+
 /** Ticks or unticks a story; with shift, the whole run of rows since the last tick. */
 function tick(id, on, shift) {
   const order = [...document.querySelectorAll('.all-row')].map(b => b.dataset.id);
@@ -3805,13 +3908,20 @@ function bulkBarHtml() {
   const ids = ticked();
   if (!ids.length) return '';
   const n = ids.length, soft = ids.filter(needsConfirm).length, decided = ids.filter(id => s.decisions[id]).length;
+  if (rt.bulkBusy) return `<div class="bulk-bar" role="status"><span class="bulk-n">${esc(rt.bulkBusy)}</span></div>`;
+  if (rt.bulkFixed !== null) return `<div class="bulk-bar" role="group" aria-label="Add Fixed in version to ${n} stories">
+      <label class="bulk-n" for="bulk-fixed">Add to <b>Fixed in version</b> of <b class="num">${n}</b>:</label>
+      <input id="bulk-fixed" class="ctrl" data-role="bulk-fixed-val" value="${esc(rt.bulkFixed)}" placeholder="e.g. 2.48" spellcheck="false" autocomplete="off" />
+      <button class="primary" data-act="bulk-fixed-ok">Add</button><button class="ghost" data-act="bulk-cancel">Cancel</button></div>`;
   if (rt.bulkConfirm) return `<div class="bulk-bar" role="group" aria-label="Confirm planning ${n} stories">
       <span class="bulk-n">${soft} of ${n} still <b>New</b> or <b>Reopened</b>. Plan all anyway?</span>
       <button class="primary" data-act="bulk-plan-ok">Plan ${n}</button><button class="ghost" data-act="bulk-cancel">Cancel</button></div>`;
   return `<div class="bulk-bar" role="group" aria-label="Bulk actions">
       <span class="bulk-n"><b class="num">${n}</b> selected</span>
       <button class="primary" data-act="bulk-plan">Planned</button><button data-act="bulk-defer">Defer</button>
-      <button type="button" class="pick bulk-who" data-pick="assignee" data-wp="${BULK_WHO}" aria-haspopup="listbox" aria-expanded="${pickSt?.wp === BULK_WHO}">Assign…</button>
+      <button type="button" class="pick bulk-who" data-pick="assignee" data-wp="${BULK_WHO}" aria-haspopup="listbox" aria-expanded="${pickSt?.wp === BULK_WHO && pickSt.field === 'assignee'}">Assign…</button>
+      <button type="button" class="pick bulk-who" data-pick="move" data-wp="${BULK_WHO}" aria-haspopup="listbox" aria-expanded="${pickSt?.wp === BULK_WHO && pickSt.field === 'move'}">Move…</button>
+      <button data-act="bulk-resolve">Resolve</button><button data-act="bulk-fixed">Fixed in…</button>
       ${decided ? '<button data-act="bulk-reopen">Mark not planned</button>' : ''}
       <button class="ghost" data-act="bulk-clear">Clear</button></div>`;
 }
@@ -4057,8 +4167,11 @@ async function onAction(act, el) {
     case 'bulk-plan-ok': return decideTicked('plan', true);
     case 'bulk-defer':   return decideTicked('defer');
     case 'bulk-reopen':  return reopenTicked();
-    case 'bulk-cancel':  rt.bulkConfirm = false; return render();
-    case 'bulk-clear':   rt.multi.clear(); rt.lastTick = null; rt.bulkConfirm = false; return render();
+    case 'bulk-resolve': return resolveTicked();
+    case 'bulk-fixed':   return openFixed();
+    case 'bulk-fixed-ok': return applyFixed();
+    case 'bulk-cancel':  rt.bulkConfirm = false; rt.bulkFixed = null; return render();
+    case 'bulk-clear':   rt.multi.clear(); rt.lastTick = null; rt.bulkConfirm = false; rt.bulkFixed = null; return render();
     case 'plan-sel': return sel && askPlan(sel);
     case 'defer-sel': return sel && decide(sel, 'defer');
     case 'reopen':   return rt.selected && reopen(rt.selected);
@@ -4241,7 +4354,7 @@ document.addEventListener('focusout', e => {
 // written with writeField, like the selects used for subtasks.
 
 let pickEl = null;
-const PICK_SEARCH = { status: 'Search statuses', assignee: 'Search people', version: 'Search versions' };
+const PICK_SEARCH = { status: 'Search statuses', assignee: 'Search people', version: 'Search versions', move: 'Search versions' };
 let pickSt = null;   // { field, wp, q, active, options }
 
 /** The picker's story id when it assigns every ticked story. */
@@ -4249,7 +4362,7 @@ const BULK_WHO = '__ticked';
 
 function pickCurrent() {
   if (pickSt.field === 'version') return rt.ui.moveTo?.href ?? null;
-  if (pickSt.wp === BULK_WHO) return undefined;
+  if (pickSt.wp === BULK_WHO || pickSt.field === 'move') return undefined;
   const L = details.get(pickSt.wp)?.wp?._links ?? {};
   if (pickSt.field === 'assignee' && !details.get(pickSt.wp)?.wp) return rt.cards.get(pickSt.wp)?.assigneeHref ?? null;
   return L[pickSt.field]?.href ?? null;
@@ -4258,8 +4371,8 @@ function pickCurrent() {
 /** [{ href, name, me? }] for the open picker, or null while its list is still loading. */
 function pickChoices() {
   const { field, wp } = pickSt;
-  if (field === 'version') {
-    return [{ href: null, name: 'Stay in this sprint' },
+  if (field === 'version' || field === 'move') {
+    return [...(field === 'version' ? [{ href: null, name: 'Stay in this sprint' }] : []),
       ...rt.versions.filter(v => String(v.id) !== s.versionId)
         .sort((a, b) => (a.startDate || '9999').localeCompare(b.startDate || '9999') || a.name.localeCompare(b.name))
         .map(v => ({ href: v._links?.self?.href ?? `/api/v3/versions/${v.id}`, name: v.name, sub: [v.startDate, v.endDate].filter(Boolean).join(' → ') }))];
@@ -4287,12 +4400,12 @@ function pickRows() {
   if (pickSt.active >= pickSt.options.length) pickSt.active = pickSt.options.length - 1;
   ul.innerHTML = pickSt.options.length
     ? pickSt.options.map((o, i) => {
-        const body = pickSt.field === 'version'
+        const body = pickSt.field === 'version' || pickSt.field === 'move'
           ? `<span class="nm">${esc(o.name)}</span>${o.sub ? `<span class="sub num">${esc(o.sub)}</span>` : ''}`
           : pickSt.field === 'status'
           ? `<span class="lz" data-tone="${statusTone(o.name)}">${esc(o.name)}</span>`
           : `${avatar(idOf(o.href), o.href ? o.name : '', o.href)}<span class="nm">${esc(o.me ? `${o.name} (me)` : o.name)}</span>`;
-        return `<li role="option" id="pick-o${i}" data-i="${i}" class="pick-opt${pickSt.field === 'version' ? ' ver' : ''}${i === pickSt.active ? ' active' : ''}${(o.href ?? null) === cur ? ' current' : ''}" aria-selected="${(o.href ?? null) === cur}">${body}</li>`;
+        return `<li role="option" id="pick-o${i}" data-i="${i}" class="pick-opt${pickSt.field === 'version' || pickSt.field === 'move' ? ' ver' : ''}${i === pickSt.active ? ' active' : ''}${(o.href ?? null) === cur ? ' current' : ''}" aria-selected="${(o.href ?? null) === cur}">${body}</li>`;
       }).join('')
     : '<li class="pick-note" role="presentation">No match</li>';
   hydrateImages();
@@ -4333,6 +4446,7 @@ function choosePick(i) {
     return;
   }
   closePick({ refocus: true });
+  if (field === 'move') return moveTicked({ href: o.href, name: o.name });
   if (wp === BULK_WHO) {
     for (const id of ticked()) if ((rt.cards.get(id)?.assigneeHref ?? null) !== (o.href ?? null)) writeField(id, 'assignee', o.href);
     return;
@@ -4413,6 +4527,13 @@ function commitSelect(t) {
 let pickedWithPointer = null;
 document.addEventListener('pointerdown', e => { rt.shiftDown = e.shiftKey; pickedWithPointer = isWpSelect(e.target) ? e.target : null; });
 document.addEventListener('focusout', e => { if (isWpSelect(e.target)) commitSelect(e.target); });
+
+document.addEventListener('keydown', e => {
+  if (!e.target.matches?.('[data-role="bulk-fixed-val"]')) return;
+  if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); applyFixed(); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); rt.bulkFixed = null; render(); }
+  else e.stopPropagation();   // typing must not trigger the page's P / D / N shortcuts
+}, true);
 
 document.addEventListener('change', async e => {
   const t = e.target;
