@@ -993,7 +993,10 @@
       { source: 'blm-progress-hook', type: 'write-result', reqId: d.reqId, ...r }, location.origin);
 
     const isSubject = d.field === 'subject';
-    const hrefOk = isSubject
+    const isFixed = d.field === 'fixedIn';   // bulk-select.js: add releases to Fixed in version
+    const hrefOk = isFixed
+      ? Array.isArray(d.add) && d.add.length > 0 && d.add.every(x => typeof x === 'string' && /^[\w.\- ]{1,30}$/.test(x))
+      : isSubject
       ? typeof d.value === 'string' && d.value.trim() !== '' && d.value.length <= 255
       : WRITE_HREF[d.field] && (
           (typeof d.href === 'string' && WRITE_HREF[d.field].test(d.href)) ||
@@ -1011,9 +1014,19 @@
       };
       const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
       if (csrf) headers['X-CSRF-TOKEN'] = csrf;
+      let fixedBody = null;
+      if (isFixed) {
+        const field = (await schemaOf(current._links?.schema?.href))?.[FIXED_FIELD];
+        if (!field?.writable) { reply({ ok: false, message: 'Fixed in version is not editable on this work package' }); return; }
+        const formattable = field.type === 'Formattable';
+        const have = releaseList(formattable ? current[FIXED_FIELD]?.raw : current[FIXED_FIELD]);
+        if (d.add.every(x => have.includes(x))) { reply({ ok: true, skipped: true }); return; }
+        const value = releaseList([...have, ...d.add].join(',')).join(', ');
+        fixedBody = { lockVersion, [FIXED_FIELD]: formattable ? { raw: value } : value };
+      }
       const res = await window.fetch(`/api/v3/work_packages/${d.id}`, {
         method: 'PATCH', credentials: 'include', headers,
-        body: JSON.stringify(isSubject
+        body: JSON.stringify(fixedBody ? fixedBody : isSubject
           ? { lockVersion, subject: d.value.trim() }
           : { lockVersion, _links: { [d.field]: { href: d.href } } }),
       });

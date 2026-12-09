@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [1.6.3]
 
 ### Added
-- The work-package list no longer shows a checkbox on every row (nothing acted on them); ticking stories now lives in Planning's All stories. Right-click a row still offers Defer.
+- The work-package list keeps its row checkboxes, now with a bar over the ticked rows: Move to another version, Resolve, and add a release to Fixed in version. Right-click still offers Defer.
 - Planning: in All stories, tick several stories (or a whole level, or shift-click a range) and plan, defer or reset them all at once, with one Undo.
 - Planning: All stories shows each story's points as an editable field.
 - Planning: All stories lets you assign a member from each row's avatar, or to every ticked story at once with Assign… in the bulk bar.

@@ -1,4 +1,5 @@
-// bulk-select.js — Defer on the work-package list's right-click menu: moves the row to another version. Runs on <host>/projects/*/work_packages*.
+// bulk-select.js — checkboxes on work-package list rows and a bar over the checked ones: Move to another
+// version, Resolve, add a release to Fixed in version. The right-click menu offers Defer (a move) too. Runs on <host>/projects/*/work_packages*.
 'use strict';
 
 if (!window.__blmBulkSelect) {
@@ -53,6 +54,7 @@ if (!window.__blmBulkSelect) {
     tr.blm-bulk-out,tr.blm-bulk-out td{animation:blm-bulk-out .6s ease-in forwards;pointer-events:none}
     @media (prefers-reduced-motion:reduce){tr.blm-bulk-out,tr.blm-bulk-out td{animation-duration:.01s}tr.blm-bulk-busy td{animation:none}}
     tr.blm-bulk-gone{display:none!important}
+    .blm-bulk-cb{margin:0 6px 0 0;vertical-align:middle;cursor:pointer;accent-color:var(--g-accent,auto)}
   </style><form method="dialog"><div class="n"></div>
   <select class="ver" aria-label="Version"><option value="">Choose a version…</option></select>
   <div class="row"><button value="cancel">Cancel</button><button class="apply" value="ok" disabled>Defer</button></div></form>`;
@@ -124,10 +126,11 @@ if (!window.__blmBulkSelect) {
     });
   }
 
-  async function moveToVersion() {
+  async function moveToVersion(verb = 'Defer') {
     const ids = targets();
     loadVersions();
-    $('.n').textContent = (ids.length === 1 ? `Defer #${ids[0]} to:` : `Defer ${ids.length} selected work packages to:`);
+    $('.n').textContent = (ids.length === 1 ? `${verb} #${ids[0]} to:` : `${verb} ${ids.length} selected work packages to:`);
+    $('.apply').textContent = verb;
     $('.ver').value = ''; $('.apply').disabled = true;
     dlg.showModal();
     await new Promise(r => dlg.addEventListener('close', r, { once: true }));
@@ -148,7 +151,114 @@ if (!window.__blmBulkSelect) {
     }, err => { rowsOf(id).forEach(row => row.classList.remove('blm-bulk-busy')); throw err; })));
     const failed = results.flatMap((r, i) => r.status === 'rejected' ? [`#${ids[i]}: ${r.reason.message}`] : []);
     document.querySelectorAll('.blm-bulk-cb').forEach(cb => { cb.checked = picked.has(cb.closest('tr')?.dataset.workPackageId); });
-    if (failed.length) alert(`Some work packages were not deferred:\n${failed.join('\n')}`);
+    renderBar();
+    if (failed.length) alert(`Some work packages were not moved:\n${failed.join('\n')}`);
+  }
+
+  // ─── Bulk bar: Resolve and Fixed in version ─────────────────────────────────
+
+  /** Resolves with the write's reply ({ skipped } when nothing needed changing). */
+  function writeWp(payload) {
+    const reqId = `bulk${++seq}-${Date.now()}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { if (waiters.delete(reqId)) reject(new Error('no answer from the page (reload it)')); }, 60_000);
+      waiters.set(reqId, { resolve: r => { clearTimeout(timer); resolve(r); }, reject: e => { clearTimeout(timer); reject(e); } });
+      window.postMessage({ source: 'blm-jira-skin', type: 'write-wp', reqId, ...payload }, location.origin);
+    });
+  }
+
+  /** The href of Resolved among the statuses this work package may move to, or null. */
+  async function resolvedHref(id) {
+    const { lockVersion } = await api('GET', `/api/v3/work_packages/${id}`);
+    const form = await api('POST', `/api/v3/work_packages/${id}/form`, { lockVersion });
+    const st = form?._embedded?.schema?.status;
+    const allowed = st?._embedded?.allowedValues ?? st?._links?.allowedValues ?? [];
+    const hit = allowed.find(v => /^resolved$/i.test(String(v.name ?? v.title ?? '').trim()));
+    return hit?._links?.self?.href ?? hit?.href ?? null;
+  }
+
+  /** Runs one write per picked row, then says how many were done, skipped or refused. */
+  async function bulkRun(label, work) {
+    const ids = [...picked];
+    if (busy || !ids.length) return;
+    busy = `${label}…`; renderBar();
+    let ok = 0, skipped = 0; const failed = [];
+    for (const id of ids) {
+      try { (await work(id)) === false ? skipped++ : ok++; } catch (e) { failed.push(`#${id}: ${e.message}`); }
+    }
+    busy = ''; fixedOpen = false;
+    picked.clear();
+    document.querySelectorAll('.blm-bulk-cb').forEach(cb => { cb.checked = false; });
+    note = `${label}: ${ok} done${skipped ? `, ${skipped} skipped` : ''}${failed.length ? `, ${failed.length} failed (${failed[0]})` : ''}${ok ? '. Reload to see it in the list.' : ''}`;
+    renderBar();
+    setTimeout(() => { note = ''; renderBar(); }, 12_000);
+  }
+
+  const releaseList = text => [...new Set(String(text ?? '').split(',').map(x => x.trim()).filter(Boolean))];
+  const sprintIndex = name => {
+    const m = /(?:^|\D)(\d{4}|\d{2})\.(\d{1,2})\.([AB])(?![A-Za-z0-9])/i.exec(String(name ?? ''));
+    return !m || +m[2] < 1 || +m[2] > 12 ? null : ((+m[1] % 100) * 12 + +m[2] - 1) * 2 + (m[3].toUpperCase() === 'B' ? 1 : 0);
+  };
+  /** The release the sprint named on this page ships, from the Settings anchor; '' when unknown. */
+  async function sprintRelease() {
+    const cfg = (await chrome.storage.local.get('__blm_fixed_version_cfg')).__blm_fixed_version_cfg;
+    const at = sprintIndex(document.querySelector('h1, .toolbar-container, [class*="toolbar-title"]')?.textContent);
+    const base = sprintIndex(cfg?.sprint);
+    const m = /^\s*(\d+)\.(\d+)\s*$/.exec(String(cfg?.version ?? ''));
+    if (at == null || base == null || !m || +m[2] + at - base < 0) return '';
+    return `${m[1]}.${String(+m[2] + at - base).padStart(m[2].length, '0')}`;
+  }
+
+  let busy = '', note = '', fixedOpen = false, fixedVal = '';
+  const bar = document.createElement('div');
+  bar.id = 'blm-bulk-bar';
+  bar.setAttribute('role', 'region');
+  bar.setAttribute('aria-label', 'Bulk actions');
+  bar.innerHTML = `<style>
+    #blm-bulk-bar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:10000;display:none;align-items:center;gap:8px;flex-wrap:wrap;
+      max-width:92vw;padding:8px 12px;border-radius:var(--g-radius,12px);border:1px solid var(--g-accent,#2f5fe0);
+      background:var(--g-raised,#fff);color:var(--g-text,#1f2328);font:14px/1.3 var(--g-font,inherit);box-shadow:0 8px 28px rgba(0,0,0,.25)}
+    html.blm-jira[data-blm-theme="dark"] #blm-bulk-bar{background:#1e1e2e;color:#cdd6f4;border-color:#89b4fa}
+    #blm-bulk-bar button,#blm-bulk-bar input{font:inherit;color:inherit;padding:5px 12px;border-radius:8px;border:1px solid rgba(128,128,128,.45);background:rgba(128,128,128,.12)}
+    #blm-bulk-bar button{cursor:pointer}
+    #blm-bulk-bar button.go{background:var(--g-accent,#2f5fe0);border-color:var(--g-accent,#2f5fe0);color:var(--g-on-accent,#fff);font-weight:600}
+    #blm-bulk-bar input{width:9ch;cursor:text}
+    #blm-bulk-bar .msg{margin-inline-end:6px}
+    #blm-bulk-bar :focus-visible{outline:2px solid var(--g-accent,#2f5fe0);outline-offset:2px}
+  </style><span class="msg"></span><span class="btns"></span>`;
+
+  function renderBar() {
+    const n = picked.size;
+    if (!bar.isConnected) document.body.append(bar);
+    const $b = s => bar.querySelector(s);
+    bar.style.display = n || note || busy ? 'flex' : 'none';
+    $b('.msg').textContent = busy || (!n ? note : fixedOpen ? `Add to Fixed in version of ${n}:` : `${n} selected`);
+    const btns = $b('.btns');
+    btns.textContent = '';
+    if (busy || !n) return;
+    const mk = (label, fn, cls) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (cls) b.className = cls; b.addEventListener('click', fn); btns.append(b); return b; };
+    if (fixedOpen) {
+      const inp = document.createElement('input');
+      inp.value = fixedVal; inp.placeholder = 'e.g. 2.48'; inp.spellcheck = false; inp.setAttribute('aria-label', 'Release');
+      inp.addEventListener('input', () => { fixedVal = inp.value; });
+      const add = () => {
+        const list = releaseList(inp.value);
+        if (list.length) bulkRun('Fixed in version', id => writeWp({ id, field: 'fixedIn', add: list }).then(r => r.skipped ? false : undefined));
+      };
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } else if (e.key === 'Escape') { fixedOpen = false; renderBar(); } });
+      btns.append(inp);
+      mk('Add', add, 'go'); mk('Cancel', () => { fixedOpen = false; renderBar(); });
+      inp.focus(); inp.select();
+      return;
+    }
+    mk('Move…', () => moveToVersion('Move'), 'go');
+    mk('Resolve', () => bulkRun('Resolve', async id => {
+      const href = await resolvedHref(id);
+      if (!href) return false;
+      await writeWp({ id, field: 'status', href });
+    }));
+    mk('Fixed in…', async () => { fixedOpen = true; fixedVal = ''; renderBar(); fixedVal = await sprintRelease().catch(() => ''); renderBar(); });
+    mk('Clear', () => { picked.clear(); fixedOpen = false; document.querySelectorAll('.blm-bulk-cb').forEach(cb => { cb.checked = false; }); renderBar(); });
   }
 
 
@@ -182,8 +292,19 @@ if (!window.__blmBulkSelect) {
     if (!document.body.contains(dlg)) document.body.append(dlg);
     const menu = document.getElementById('work-package-context-menu');
     if (menu) extendMenu(menu);
-    // No checkboxes on the list: nothing there acts on a ticked row but Defer, which works on the right-clicked one.
-    document.querySelectorAll('.blm-bulk-cb').forEach(cb => cb.remove());
+    for (const row of document.querySelectorAll('tr[data-work-package-id]')) {
+      if (row.querySelector('.blm-bulk-cb')) continue;
+      const id = row.dataset.workPackageId;
+      if (!/^\d+$/.test(id)) continue;
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.className = 'blm-bulk-cb';
+      cb.setAttribute('aria-label', `Select #${id}`);
+      cb.checked = picked.has(id);
+      cb.addEventListener('click', e => e.stopPropagation()); // don't open the split view
+      cb.addEventListener('change', () => { cb.checked ? picked.add(id) : picked.delete(id); loadVersions(); renderBar(); });
+      row.querySelector('td')?.prepend(cb);
+    }
   }
 
   let t;
