@@ -165,12 +165,12 @@ html.blm-ios-bl #rb #backlogs_container .stories .story > .id a:hover { text-dec
 html.blm-ios-bl #rb #backlogs_container .stories .story > .id a:focus-visible { outline: 2px solid var(--g-focus); outline-offset: 2px; border-radius: 4px; }
 html.blm-ios-bl #rb #backlogs_container .stories .story > .subject {
   order: 3; flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-  font-weight: 500; color: var(--g-text);
+  font-weight: 400; color: var(--g-text);
 }
 html.blm-ios-bl #rb #backlogs_container .stories .story > .status_id { order: 4; flex: none; width: 108px; }
 html.blm-ios-bl #rb #backlogs_container .stories .story > .story_points {
   order: 5; flex: none; width: 26px; text-align: right;
-  font-weight: 600; font-variant-numeric: tabular-nums; color: var(--g-text2);
+  font-weight: 400; font-variant-numeric: tabular-nums; color: var(--g-text2);
 }
 /* OpenProject strikes the whole closed row; a line-through on a parent can't be
    undone by its children, so lift it from the row and fade the title instead */

@@ -249,7 +249,7 @@ html.blm-ios-wp .work-package-table td.id a {
 }
 html.blm-ios-wp .work-package-table td.id a:hover { text-decoration: underline; }
 html.blm-ios-wp .work-package-table td.subject,
-html.blm-ios-wp .work-package-table td.subject * { color: var(--g-text); font-weight: 500; }
+html.blm-ios-wp .work-package-table td.subject * { color: var(--g-text); font-weight: 400; }
 
 /* Quieter columns; type keeps OpenProject's own icon */
 html.blm-ios-wp .work-package-table td.type *,
@@ -259,7 +259,7 @@ html.blm-ios-wp .work-package-table td.type * { text-transform: none; font-weigh
 html.blm-ios-wp .work-package-table td.storyPoints,
 html.blm-ios-wp .work-package-table td.spentTime,
 html.blm-ios-wp .work-package-table td.estimatedTime { font-variant-numeric: tabular-nums; }
-html.blm-ios-wp .work-package-table td.storyPoints { font-weight: 600; }
+html.blm-ios-wp .work-package-table td.storyPoints { font-weight: 400; }
 html.blm-ios-wp .work-package-table [class*="__hl_inline_type"],
 html.blm-ios-wp .work-package-table [class*="__hl_inline_priority"] {
   color: var(--g-text2) !important; text-transform: none !important; font-weight: 400 !important; letter-spacing: 0 !important;
