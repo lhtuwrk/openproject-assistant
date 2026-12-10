@@ -83,14 +83,10 @@ html.blm-ios-wp .op-uc-container { background: transparent !important; color: va
    two columns. */
 html.blm-ios-wp .work-packages-full-view--split-left,
 html.blm-ios-wp .work-packages-full-view--split-right { border: 0 !important; }
-/* Resize grip: OpenProject's own handle keeps its box (position and width drive
-   the drag); only its look changes: a hairline drawn by ::before, accent on hover. */
-html.blm-ios-wp .work-packages--resizer { opacity: 1; color: transparent !important; background: transparent !important; cursor: col-resize !important; }
-html.blm-ios-wp .work-packages--resizer::before {
-  content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px;
-  background: var(--g-sep); pointer-events: none; transition: background-color .14s ease-out, width .14s ease-out;
-}
-html.blm-ios-wp .work-packages--resizer:is(:hover, :active)::before { background: var(--g-accent); width: 4px; margin-left: -2px; }
+/* Resize grip: OpenProject's icon glyph is the handle itself (it gives the element
+   its size), so only recolour it: always faintly visible, accent on hover. */
+html.blm-ios-wp .work-packages--resizer { opacity: .45; color: var(--g-text3) !important; transition: opacity .14s ease-out, color .14s ease-out; }
+html.blm-ios-wp .work-packages--resizer:is(:hover, :active) { opacity: 1; color: var(--g-accent) !important; }
 
 /* Scrollbars: slim, see base.css. */
 
