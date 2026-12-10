@@ -9,7 +9,7 @@
 // Jira lozenges and icons. Its only writes to OpenProject are a work package's
 // status, assignee or accountable picked in its picker (Child work items section,
 // or OpenProject's own fields, see pageTarget), a child's title (see writeWp), and,
-// with the iOS skin, deleting a child after confirming (shared/child-rows.js, which also
+// with the iOS skin, deleting a child after confirming (Jira style: tick rows, then Delete (n)) (shared/child-rows.js, which also
 // saves the iOS skin's drag-to-reorder of children, in this browser only).
 // Toggled from Settings ("Jira style"); the Children-table Assignee column has
 // its own switch ("Assign from the Children table"), and so does the Activity
@@ -1832,8 +1832,15 @@ html.${WP_CLASS} .blm-jx-children .subject {
   flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--jx-text); text-decoration: none;
 }
-html.${WP_CLASS} .blm-jx-children span.subject { cursor: text; border-radius: var(--jx-radius, 3px); }
-html.${WP_CLASS} .blm-jx-children span.subject:hover { background: var(--jx-btn-hover); }
+html.${WP_CLASS} .blm-jx-children span.subject { cursor: inherit; border-radius: var(--jx-radius, 3px); }
+/* Hovering the title shows it can be edited (double-click): a soft fill and a pencil */
+html.${WP_CLASS} .blm-jx-children span.subject:not(.locked):hover { background: var(--jx-btn-hover); }
+html.${WP_CLASS} .blm-jx-children span.subject:not(.locked):hover::after {
+  content: ""; display: inline-block; width: 12px; height: 12px; margin-left: 6px; vertical-align: -1px;
+  background: var(--jx-text-subtlest);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 13.5l.7-3L11 2.7a1.4 1.4 0 0 1 2 0l.3.3a1.4 1.4 0 0 1 0 2L5.5 12.8z'/%3E%3C/svg%3E") center / 12px no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 13.5l.7-3L11 2.7a1.4 1.4 0 0 1 2 0l.3.3a1.4 1.4 0 0 1 0 2L5.5 12.8z'/%3E%3C/svg%3E") center / 12px no-repeat;
+}
 html.${WP_CLASS} .blm-jx-children span.subject:focus-visible { outline: 2px solid var(--jx-focus); outline-offset: 2px; }
 html.${WP_CLASS} .blm-jx-children span.subject.saving { opacity: 0.6; cursor: progress; }
 html.${WP_CLASS} .blm-jx-children span.subject.error { color: var(--jx-error); }
@@ -1964,9 +1971,60 @@ html.${WP_CLASS} .blm-fix-btn:hover { background: var(--jx-primary-hover); borde
 html.${WP_CLASS} .blm-jx-children .blm-jx-lozenge { flex: none; max-width: 140px; }
 html.${WP_CLASS} .blm-jx-children .blm-jx-lozenge.saving { opacity: 0.6; cursor: progress; }
 html.${WP_CLASS} .blm-jx-children .blm-jx-lozenge.error { box-shadow: inset 0 0 0 1px var(--jx-error); }
+/* Multi-select delete and drag-to-reorder (shared/child-rows.js): a checkbox opens each
+   row, a trash button closes it and the row itself drags; ticking a row puts "Delete (n)" in the header beside the count. */
+html.${WP_CLASS} .blm-jx-children.has-select li:not(.blm-jx-create-row) {
+  grid-template-columns: 16px 16px 64px minmax(0, 1fr) var(--jx-col-assignee) var(--jx-col-status) 28px;
+  padding-right: var(--jx-space-2);
+}
+html.${WP_CLASS} .blm-jx-children .blm-jx-select { margin: 0; width: 16px; height: 16px; cursor: pointer; accent-color: var(--jx-primary); }
+html.${WP_CLASS} .blm-jx-children .blm-jx-select:focus-visible { outline: 2px solid var(--jx-focus); outline-offset: 2px; }
+html.${WP_CLASS} .blm-jx-children-action.blm-jx-delete-selected { background: var(--jx-error); color: var(--jx-on-primary); }
+html.${WP_CLASS} .blm-jx-children-action.blm-jx-delete-selected:hover { background: var(--jx-error); filter: brightness(.9); color: var(--jx-on-primary); }
+html.${WP_CLASS} .blm-jx-children-action.blm-jx-delete-selected[aria-disabled="true"] { opacity: .6; cursor: progress; }
+html.${WP_CLASS} .blm-jx-children .blm-jx-delete {
+  justify-self: end; display: inline-grid; place-items: center;
+  width: 28px; height: 28px; margin: 0; padding: 0; border: 0; border-radius: var(--jx-radius);
+  background: transparent; color: var(--jx-text-subtlest); cursor: pointer; opacity: .55;
+  transition: opacity var(--jx-dur) var(--jx-ease-out), background-color var(--jx-dur) var(--jx-ease-out), color var(--jx-dur) var(--jx-ease-out);
+}
+html.${WP_CLASS} .blm-jx-children .blm-jx-delete::before {
+  content: ""; width: 16px; height: 16px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4h11M6.5 4V2.5h3V4M4 4l.7 9.2a1 1 0 0 0 1 .8h4.6a1 1 0 0 0 1-.8L12 4M6.8 6.8v4.4M9.2 6.8v4.4'/%3E%3C/svg%3E") center / 16px no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4h11M6.5 4V2.5h3V4M4 4l.7 9.2a1 1 0 0 0 1 .8h4.6a1 1 0 0 0 1-.8L12 4M6.8 6.8v4.4M9.2 6.8v4.4'/%3E%3C/svg%3E") center / 16px no-repeat;
+}
+html.${WP_CLASS} .blm-jx-children li:hover .blm-jx-delete,
+html.${WP_CLASS} .blm-jx-children .blm-jx-delete:focus-visible { opacity: 1; }
+html.${WP_CLASS} .blm-jx-children .blm-jx-delete:hover { background: var(--jx-btn-hover); color: var(--jx-error); }
+html.${WP_CLASS} .blm-jx-children .blm-jx-delete:focus-visible { outline: 2px solid var(--jx-focus); outline-offset: 1px; }
+html.${WP_CLASS} .blm-jx-children .blm-jx-delete.saving { opacity: .4; cursor: progress; pointer-events: none; }
+/* Rows drag by hovering anywhere on them, with the normal cursor until the drag starts, then a closed hand; dragRow() sets the tooltip */
+html.${WP_CLASS} .blm-jx-children ul.reordering > li { transition: transform .2s cubic-bezier(.2, .8, .2, 1), background-color var(--jx-dur) var(--jx-ease-out); }
+html.${WP_CLASS} .blm-jx-children ul.reordering > li.dragging { z-index: 2; box-shadow: var(--jx-shadow-raised); transition: box-shadow var(--jx-dur) var(--jx-ease-out); }
+html.${WP_CLASS}.blm-reordering, html.${WP_CLASS}.blm-reordering * { cursor: grabbing !important; user-select: none !important; }
+@media (prefers-reduced-motion: reduce) { html.${WP_CLASS} .blm-jx-children ul.reordering > li:not(.dragging) { transition: none; } }
+/* Delete confirmation dialog (shared with the iOS skin, which restyles it) */
+html.${WP_CLASS}:not(.blm-ios) dialog.blm-ios-alert {
+  width: min(400px, calc(100vw - 32px)); box-sizing: border-box; margin: auto; padding: var(--jx-space-4);
+  border: 0; border-radius: var(--jx-radius); background: var(--jx-surface); color: var(--jx-text);
+  box-shadow: var(--jx-shadow-raised); font-family: var(--jx-font);
+}
+html.${WP_CLASS}:not(.blm-ios) dialog.blm-ios-alert::backdrop { background: rgba(9, 30, 66, .54); }
+html.${WP_CLASS}:not(.blm-ios) .blm-ios-alert-title { margin: 0 0 var(--jx-space-2); font-size: 16px; font-weight: 600; }
+html.${WP_CLASS}:not(.blm-ios) .blm-ios-alert-msg { margin: 0 0 var(--jx-space-4); font-size: 14px; color: var(--jx-text-subtle); overflow-wrap: anywhere; }
+html.${WP_CLASS}:not(.blm-ios) .blm-ios-alert-actions { display: flex; justify-content: flex-end; gap: var(--jx-space-2); }
+html.${WP_CLASS}:not(.blm-ios) .blm-ios-alert-btn {
+  height: 32px; padding: 0 var(--jx-space-3); border: 0; border-radius: var(--jx-radius); cursor: pointer;
+  background: var(--jx-btn-hover); color: var(--jx-text); font: 500 14px var(--jx-font);
+}
+html.${WP_CLASS}:not(.blm-ios) .blm-ios-alert-btn.destructive { background: var(--jx-error); color: var(--jx-on-primary); }
+html.${WP_CLASS}:not(.blm-ios) .blm-ios-alert-btn:focus-visible { outline: 2px solid var(--jx-focus); outline-offset: 2px; }
 @media (max-width: 640px) {
   html.${WP_CLASS} .blm-jx-children li {
     grid-template-columns: 16px 56px minmax(0, 1fr) 32px var(--jx-col-status);
+  }
+  html.${WP_CLASS} .blm-jx-children.has-select li:not(.blm-jx-create-row) {
+    grid-template-columns: 16px 16px 56px minmax(0, 1fr) 32px var(--jx-col-status) 28px;
   }
   html.${WP_CLASS} .blm-jx-children .assignee { max-width: 32px; padding: 0; }
   html.${WP_CLASS} .blm-jx-children .assignee .name { display: none; }
@@ -2392,10 +2450,8 @@ function fieldButton(k, field, cls, text, content) {
 function buildChildren(wpId, kids) {
   const section = el('section', 'blm-jx-children');
   section.dataset.wp = wpId;
-  if (iosLayout()) {
-    section.classList.add('has-delete', 'has-reorder');
-    kids = childRows.orderedKids(wpId, kids);
-  }
+  section.classList.add(...(iosLayout() ? ['has-delete', 'has-reorder'] : ['has-select', 'has-trash']));
+  kids = childRows.orderedKids(wpId, kids);
   section.setAttribute('aria-labelledby', 'blm-jx-children-title');
 
   const tones = kids.map(k => statusTone(k.status.toLowerCase()));
@@ -2412,7 +2468,10 @@ function buildChildren(wpId, kids) {
     b.dataset.childAction = kind;
     actions.append(b);
   }
-  head.append(title, el('span', 'blm-jx-children-sum', kids.length ? `${done} of ${kids.length} done` : ''), actions);
+  head.append(title, el('span', 'blm-jx-children-sum', kids.length ? `${done} of ${kids.length} done` : ''));
+  const delSel = iosLayout() ? null : childRows.deleteSelectedButton(wpId);
+  if (delSel) head.append(delSel);
+  head.append(actions);
   if (childRows.deleteError()) {
     const note = el('span', 'blm-jx-children-note', childRows.deleteError());
     note.setAttribute('role', 'alert');
@@ -2444,7 +2503,7 @@ function buildChildren(wpId, kids) {
       subject.setAttribute('role', 'button');
       subject.setAttribute('aria-label', `Edit title of #${k.id}: ${k.subject}`);
       subject.title = writeErrors.has(`${k.id}:subject`)
-        ? `Couldn't change the title: ${writeErrors.get(`${k.id}:subject`)}` : 'Click to edit the title';
+        ? `Couldn't change the title: ${writeErrors.get(`${k.id}:subject`)}` : (iosLayout() ? 'Click to edit the title' : 'Double-click to edit the title');
     } else subject.classList.add('locked');
     if (pendingWrites.has(`${k.id}:subject`)) { subject.classList.add('saving'); subject.setAttribute('aria-busy', 'true'); }
     if (writeErrors.has(`${k.id}:subject`)) subject.classList.add('error');
@@ -2458,9 +2517,12 @@ function buildChildren(wpId, kids) {
     const status = fieldButton(k, 'status', 'blm-jx-lozenge', k.status);
     status.dataset.blmTone = tones[i];
     li.append(icon, key, subject, who, status);
-    if (iosLayout()) {
-      li.dataset.row = k.id;
-      li.append(childRows.deleteButton(k), childRows.reorderHandle(k, i, kids.length));
+    li.dataset.row = k.id;
+    if (iosLayout()) li.append(childRows.deleteButton(k), childRows.reorderHandle(k, i, kids.length));
+    else {
+      li.prepend(childRows.selectBox(k));
+      li.append(childRows.deleteButton(k));
+      childRows.dragRow(li, kids.length);
     }
     list.append(li);
   });
@@ -2476,6 +2538,7 @@ function buildChildren(wpId, kids) {
     return section;
   }
   section.append(head, bar, list);
+  childRows.syncSelection(wpId, section, kids);
   return section;
 }
 
@@ -3311,7 +3374,7 @@ window.addEventListener('keydown', e => {
 
 document.addEventListener('click', e => {
   const title = e.target.closest?.('.blm-jx-children span.subject');
-  if (title && layoutOn()) { editSubject(title); return; }
+  if (title && iosLayout()) { editSubject(title); return; }   // iOS style: one click edits
   const button = e.target.closest?.('.blm-jx-children [data-field]');
   if (button && layoutOn()) { togglePicker(button); return; }
   if (picker && !picker.el.contains(e.target)) closePicker();
@@ -3319,6 +3382,12 @@ document.addEventListener('click', e => {
 // OpenProject's own inline editors (assignee, status, ...) stay open when you click
 // away, and the skin's cells stop their clicks from reaching OpenProject's outside-click
 // handling. Escape cancels an unchanged edit, so send it on any outside press.
+// Jira style: the title edits on a double-click (a single click or a hover does nothing,
+// so a row can be dragged by its title); iOS style keeps its single click. Enter edits in both.
+document.addEventListener('dblclick', e => {
+  const title = e.target.closest?.('.blm-jx-children span.subject');
+  if (title && layoutOn() && !iosLayout()) { e.preventDefault(); editSubject(title); }
+});
 document.addEventListener('keydown', e => {
   if ((e.key !== 'Enter' && e.key !== ' ') || !layoutOn()) return;
   const title = e.target.closest?.('.blm-jx-children span.subject');

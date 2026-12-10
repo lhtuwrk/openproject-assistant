@@ -9,7 +9,11 @@
 //   const rows = blmChildRows.create({ apiBase, writeHeaders, onChange, beforeAction, afterDelete });
 //   rows.orderedKids(wpId, kids)      the kids in the saved order
 //   rows.deleteButton(k)              a trash button (or an empty cell) for a row
+//   rows.selectBox(k)                 a checkbox for multi-delete (Jira layout)
+//   rows.deleteSelectedButton(wpId)   the header's "Delete (n)" button, or null with nothing ticked
+//   rows.syncSelection(wpId, section, kids)  ticks the boxes of the selected rows
 //   rows.reorderHandle(k, i, count)   a drag grip (or an empty cell) for a row <li data-row="id">
+//   rows.dragRow(li, count)           makes the whole row draggable (Jira layout)
 //   rows.sig(wpId)                    changes whenever the rows need a rebuild
 //   rows.deleteError()                the last failed delete's message, or ''
 //   rows.dragging()                   true mid-drag: don't rebuild the list then
@@ -98,6 +102,107 @@
       return b;
     }
 
+    async function requestDelete(id) {
+      const res = await fetch(`${apiBase}/api/v3/work_packages/${id}`, {
+        method: 'DELETE', credentials: 'include', headers: writeHeaders(),
+      });
+      if (!res.ok) {
+        let msg = '';
+        try { msg = (await res.json()).message ?? ''; } catch { /* not JSON */ }
+        throw new Error(msg || `HTTP ${res.status}`);
+      }
+    }
+
+    // ─── Multi-select delete (Jira layout) ───────────────────────────────────────
+    //  A checkbox per deletable row; once any is ticked, deleteSelectedButton() gives
+    //  the header a "Delete (n)" button that deletes them all after one confirmation.
+
+    const selected = new Map();   // wpId -> Map(kid id -> kid)
+
+    function selectBox(k) {
+      if (!k.deletable) return gapCell('blm-jx-select-gap');
+      const b = el('input', 'blm-jx-select');
+      b.type = 'checkbox';
+      b.dataset.kid = k.id;
+      b.dataset.focus = 'select';
+      b.title = `Select #${k.id}`;
+      b.setAttribute('aria-label', `Select #${k.id}: ${k.subject}`);
+      b.checked = !!selected.get(b.closest?.('[data-wp]')?.dataset.wp)?.has(k.id);
+      b.addEventListener('click', e => e.stopPropagation());
+      b.addEventListener('change', () => {
+        const wpId = b.closest('[data-wp]')?.dataset.wp;
+        if (!wpId) return;
+        const set = selected.get(wpId) ?? new Map();
+        if (b.checked) set.set(k.id, k); else set.delete(k.id);
+        selected.set(wpId, set);
+        onChange();
+      });
+      return b;
+    }
+
+    /** Checks the box once the row is in the section; the caller appends rows first. */
+    function syncSelection(wpId, section, kids) {
+      const set = selected.get(wpId);
+      if (!set) return;
+      const live = new Set(kids.map(k => k.id));
+      for (const id of [...set.keys()]) if (!live.has(id)) set.delete(id);
+      for (const box of section.querySelectorAll('input.blm-jx-select')) box.checked = set.has(box.dataset.kid);
+    }
+
+    function deleteSelectedButton(wpId) {
+      const set = selected.get(wpId);
+      if (!set?.size) return null;
+      const busy = [...set.keys()].some(id => deletingKids.has(id));
+      const b = el('button', 'blm-jx-children-action blm-jx-delete-selected', `Delete (${set.size})`);
+      b.type = 'button';
+      b.dataset.focus = 'delete-selected';
+      b.title = `Delete the ${set.size} ticked work item${set.size > 1 ? 's' : ''}`;
+      if (busy) { b.setAttribute('aria-disabled', 'true'); b.setAttribute('aria-busy', 'true'); }
+      b.addEventListener('click', e => { e.stopPropagation(); if (!busy) deleteSelected(wpId); });
+      return b;
+    }
+
+    async function deleteSelected(wpId) {
+      const kids = [...(selected.get(wpId)?.values() ?? [])];
+      if (!kids.length) return;
+      beforeAction();
+      const ok = await confirmDialog({
+        title: kids.length === 1 ? `Delete #${kids[0].id}?` : `Delete ${kids.length} work items?`,
+        message: kids.length === 1
+          ? `"${kids[0].subject}" will be deleted from OpenProject. This can't be undone.`
+          : `${kids.map(k => `#${k.id}`).join(', ')} will be deleted from OpenProject. This can't be undone.`,
+        confirmLabel: 'Delete',
+      });
+      if (!ok) return;
+      const heavy = kids.filter(k => !/^task$/i.test(k.type.trim()));
+      if (heavy.length) {
+        const sure = await confirmDialog({
+          title: `${heavy.map(k => `#${k.id}`).join(', ')} ${heavy.length > 1 ? 'are' : 'is'} not a Task`,
+          message: 'Deleting a story, bug or other type also deletes every work package under it. Delete anyway?',
+          confirmLabel: 'Delete anyway',
+        });
+        if (!sure) return;
+      }
+      deleteError = '';
+      kids.forEach(k => deletingKids.add(k.id));
+      onChange();
+      const failed = [];
+      for (const k of kids) {
+        try {
+          await requestDelete(k.id);
+          selected.get(wpId)?.delete(k.id);
+        } catch (err) { failed.push(`#${k.id} (${err.message || 'request failed'})`); }
+        finally { deletingKids.delete(k.id); }
+      }
+      afterDelete(wpId, kids[0].id);
+      if (failed.length) {
+        deleteError = `Couldn't delete ${failed.join(', ')}`;
+        const shown = deleteError;
+        setTimeout(() => { if (deleteError === shown) { deleteError = ''; onChange(); } }, 6000);
+      }
+      onChange();
+    }
+
     async function deleteChild(wpId, k) {
       if (deletingKids.has(k.id)) return;
       beforeAction();
@@ -120,14 +225,8 @@
       deleteError = '';
       onChange();
       try {
-        const res = await fetch(`${apiBase}/api/v3/work_packages/${k.id}`, {
-          method: 'DELETE', credentials: 'include', headers: writeHeaders(),
-        });
-        if (!res.ok) {
-          let msg = '';
-          try { msg = (await res.json()).message ?? ''; } catch { /* not JSON */ }
-          throw new Error(msg || `HTTP ${res.status}`);
-        }
+        await requestDelete(k.id);
+        selected.get(wpId)?.delete(k.id);
         afterDelete(wpId, k.id);                     // e.g. drop the cache so the list refetches
       } catch (err) {
         deleteError = `Couldn't delete #${k.id}: ${err.message || 'request failed'}`;
@@ -183,6 +282,35 @@
       b.addEventListener('pointerdown', startDrag);
       b.addEventListener('keydown', onKey);
       return b;
+    }
+
+    const DRAG_PX = 4;
+    const NO_DRAG = 'a, button, input, select, textarea, [data-field], [contenteditable]';
+
+    /** Lets a whole row be dragged (Jira layout): a hand cursor and a tooltip on hover,
+     *  the drag starting once the pointer moves a few pixels, so clicks and double-clicks
+     *  on the title still work. Controls inside the row are left alone. */
+    function dragRow(li, count) {
+      if (count < 2) return;
+      li.dataset.drag = '1';
+      li.title = 'Drag to reorder';
+      li.addEventListener('pointerdown', down => {
+        if (down.button !== 0 || drag || down.target.closest(NO_DRAG)) return;
+        const move = e => {
+          if (e.pointerId !== down.pointerId || Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < DRAG_PX) return;
+          stop();
+          startDrag({ button: 0, pointerId: down.pointerId, clientY: down.clientY, currentTarget: li, preventDefault() {} });
+          moveDrag(e);
+        };
+        const stop = () => {
+          li.removeEventListener('pointermove', move);
+          li.removeEventListener('pointerup', stop);
+          li.removeEventListener('pointercancel', stop);
+        };
+        li.addEventListener('pointermove', move);
+        li.addEventListener('pointerup', stop);
+        li.addEventListener('pointercancel', stop);
+      });
     }
 
     const rowsOf = list => [...list.querySelectorAll(':scope > li[data-row]')];
@@ -286,8 +414,12 @@
     return {
       orderedKids,
       deleteButton,
+      selectBox,
+      syncSelection,
+      deleteSelectedButton,
       reorderHandle,
-      sig: wpId => `${[...deletingKids].join(',')}|${deleteError}|${(childOrder[wpId]?.ids ?? []).join(',')}`,
+      dragRow,
+      sig: wpId => `${[...deletingKids].join(',')}|${[...(selected.get(wpId)?.keys() ?? [])].join(',')}|${deleteError}|${(childOrder[wpId]?.ids ?? []).join(',')}`,
       deleteError: () => deleteError,
       dragging: () => !!drag,
     };

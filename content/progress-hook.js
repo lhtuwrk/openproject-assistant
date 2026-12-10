@@ -985,6 +985,17 @@
     } catch { /* no plugin context: the app refreshes on the next page load */ }
   }
 
+  // Asks OpenProject's own list to reload (as after its inline edits), so a moved row
+  // changes group without F5. Silent when this version exposes no such service.
+  async function refreshList(wpId) {
+    try {
+      const { apiV3Service, halEvents } = (await window.OpenProject?.getPluginContext?.())?.services ?? {};
+      if (!apiV3Service || !halEvents) return;
+      const wp = await apiV3Service.work_packages.id(String(wpId)).refresh();
+      halEvents.push(wp, { eventType: 'updated' });
+    } catch { /* the sender falls back to a reload */ }
+  }
+
   window.addEventListener('message', async (e) => {
     if (e.source !== window || e.origin !== location.origin) return;
     const d = e.data;
@@ -1032,7 +1043,10 @@
       });
       let message = '';
       if (!res.ok) { try { message = (await res.json()).message ?? ''; } catch { /* not JSON */ } }
-      else refreshAppCache(d.id, res.clone());
+      else {
+        refreshAppCache(d.id, res.clone());
+        if (d.refreshList === true) refreshList(d.id);   // bulk-select.js status drag
+      }
       reply({ ok: res.ok, status: res.status, message });
     } catch (err) {
       reply({ ok: false, message: err.message });

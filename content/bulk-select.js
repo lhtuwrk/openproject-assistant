@@ -1,5 +1,5 @@
 // bulk-select.js — checkboxes on work-package list rows and a bar over the checked ones: Move to another
-// version, Resolve, add a release to Fixed in version. The right-click menu offers Defer (a move) too. Runs on <host>/projects/*/work_packages*.
+// version, Resolve, add a release to Fixed in version. The right-click menu offers Defer (a move) too. With Jira style, a row can also be dragged: within its group to change its place, onto another status group to change its status too. Runs on <host>/projects/*/work_packages*.
 'use strict';
 
 if (!window.__blmBulkSelect) {
@@ -290,6 +290,7 @@ if (!window.__blmBulkSelect) {
 
   function decorate() {
     if (!document.body.contains(dlg)) document.body.append(dlg);
+    applyOrder();
     const menu = document.getElementById('work-package-context-menu');
     if (menu) extendMenu(menu);
     for (const row of document.querySelectorAll('tr[data-work-package-id]')) {
@@ -306,6 +307,229 @@ if (!window.__blmBulkSelect) {
       row.querySelector('td')?.prepend(cb);
     }
   }
+
+  // ─── Drag rows within and between groups (Jira style, list grouped by Status) ───
+  //  Press and move a row a few pixels, then drop it where a blue line shows: between two rows
+  //  of its own group it only changes its place; in another group (the group is highlighted)
+  //  it also takes that group's status. A ticked row drags every ticked row. When the list
+  //  isn't grouped by status, no status matches the group's name and nothing is written.
+  //  Places are kept in this browser only (OpenProject has no order here), per list.
+
+  const GROUP_HEAD = 'tr.-group-header, tr[class*="group-header"]';
+  const NO_DRAG = 'a, button, input, select, textarea, ng-select, [contenteditable], .inline-edit--display-field, .ng-dropdown-panel';
+  const CFG_LIST_ORDER = '__blm_list_order';
+  const ORDER_KEEP = 100;
+  const isRow = n => n?.matches?.('tr[data-work-package-id]');
+  const isEdge = n => n.matches(GROUP_HEAD) || n.matches('tr[class*="sums"]');
+  const groupHeadOf = tr => {
+    for (let n = tr; n; n = n.previousElementSibling) if (n.matches?.(GROUP_HEAD)) return n;
+    return null;
+  };
+  const groupRows = head => {
+    const out = [];
+    for (let n = head.nextElementSibling; n && !n.matches(GROUP_HEAD); n = n.nextElementSibling) if (isRow(n)) out.push(n);
+    return out;
+  };
+  const groupName = head => {
+    const v = head?.querySelector('.group--value') ?? head;
+    const clone = v?.cloneNode(true);
+    clone?.querySelectorAll('.count, [class*="count"], .blm-jx-group-sum').forEach(n => n.remove());
+    return (clone?.textContent ?? '').replace(/\(\d+\)/g, '').replace(/\s+/g, ' ').trim();
+  };
+
+  // ─── Saved places
+  let listOrder = {};
+  const orderKey = () => `${location.pathname}?${new URLSearchParams(location.search).get('query_id') ?? ''}`;
+  chrome.storage.local.get(CFG_LIST_ORDER).then(s => { listOrder = s[CFG_LIST_ORDER] ?? {}; applyOrder(); }).catch(() => {});
+
+  function saveOrder() {
+    const ids = [...document.querySelectorAll('tr[data-work-package-id]')].map(r => r.dataset.workPackageId);
+    listOrder = { ...listOrder, [orderKey()]: { ids, at: Date.now() } };
+    const keys = Object.keys(listOrder);
+    if (keys.length > ORDER_KEEP) keys.sort((a, b) => (listOrder[a].at ?? 0) - (listOrder[b].at ?? 0)).slice(0, keys.length - ORDER_KEEP).forEach(k => delete listOrder[k]);
+    try { chrome.storage.local.set({ [CFG_LIST_ORDER]: listOrder }).catch(() => {}); } catch { /* context gone */ }
+  }
+
+  /** Puts each group's rows in their saved order; rows without one keep their place after them. */
+  function applyOrder() {
+    const ids = listOrder[orderKey()]?.ids;
+    if (!ids?.length || !document.documentElement.classList.contains('blm-jira')) return;
+    const rank = new Map(ids.map((id, i) => [id, i]));
+    for (const head of document.querySelectorAll(GROUP_HEAD)) {
+      const rows = groupRows(head);
+      const sorted = [...rows].sort((a, b) => (rank.get(a.dataset.workPackageId) ?? Infinity) - (rank.get(b.dataset.workPackageId) ?? Infinity));
+      if (sorted.every((r, i) => r === rows[i])) continue;
+      let after = rows[rows.length - 1].nextElementSibling;
+      for (const r of sorted) r.parentElement.insertBefore(r, after);
+    }
+  }
+
+  const bumpCount = (head, by) => {
+    const n = [...head.querySelectorAll('.count, [class*="count"]')].find(x => /\d/.test(x.textContent));
+    if (n) n.textContent = n.textContent.replace(/\d+/, v => String(Math.max(0, +v + by)));
+  };
+
+  /** Moves rows into `head`'s group, before `before` (the group's end when null or gone). */
+  function placeRows(rows, head, before) {
+    let ref = before && before.isConnected && groupHeadOf(before) === head ? before : null;
+    if (!ref) {
+      ref = head.nextElementSibling;
+      while (ref && !isEdge(ref)) ref = ref.nextElementSibling;
+    }
+    for (const r of rows) {
+      const from = groupHeadOf(r);
+      if (r === ref) { ref = r.nextElementSibling; continue; }
+      r.parentElement.insertBefore(r, ref);
+      r.classList.remove('blm-bulk-busy');
+      if (from && from !== head) { bumpCount(from, -1); bumpCount(head, 1); }
+    }
+    saveOrder();
+  }
+
+  /** The href of the status named `name` among those this work package may move to, or null. */
+  async function statusHref(id, name) {
+    const { lockVersion } = await api('GET', `/api/v3/work_packages/${id}`);
+    const form = await api('POST', `/api/v3/work_packages/${id}/form`, { lockVersion });
+    const st = form?._embedded?.schema?.status;
+    const allowed = st?._embedded?.allowedValues ?? st?._links?.allowedValues ?? [];
+    const hit = allowed.find(v => String(v.name ?? v.title ?? '').trim().toLowerCase() === name.toLowerCase());
+    return hit?._links?.self?.href ?? hit?.href ?? null;
+  }
+
+  let dropNote = null;
+  function toast(text) {
+    dropNote?.remove();
+    dropNote = document.createElement('div');
+    dropNote.setAttribute('role', 'status');
+    dropNote.textContent = text;
+    dropNote.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:10001;padding:8px 14px;border-radius:8px;background:#172b4d;color:#fff;font:500 13px/18px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3)';
+    document.body.append(dropNote);
+    const mine = dropNote;
+    setTimeout(() => { if (dropNote === mine) { mine.remove(); dropNote = null; } }, 5000);
+  }
+
+  const rowsOfId = id => [...document.querySelectorAll(`tr[data-work-package-id="${id}"]`)];
+
+  /** Another group: writes the status, then places the rows that were saved. */
+  async function moveToStatus(ids, head, before) {
+    const name = groupName(head);
+    ids.forEach(id => rowsOfId(id).forEach(r => r.classList.add('blm-bulk-busy')));
+    let ok = 0; const failed = [], moved = [];
+    for (const id of ids) {
+      try {
+        const href = await statusHref(id, name);
+        if (!href) throw new Error(`can't move to ${name}`);
+        await writeWp({ id, field: 'status', href, refreshList: true });
+        ok++;
+        moved.push(id);
+      } catch (e) { failed.push(`#${id}: ${e.message}`); }
+      rowsOfId(id).forEach(r => r.classList.remove('blm-bulk-busy'));
+    }
+    // OpenProject may reload its list by itself; if not, the rows are moved here. Either way
+    // the saved places then put them where they were dropped.
+    const stillThere = moved.flatMap(rowsOfId);
+    if (stillThere.length) placeRows(stillThere, head, before);
+    else saveOrderFor(moved, head, before);
+    toast(failed.length ? `${ok ? `${ok} moved to ${name}; ` : ''}${failed[0]}${failed.length > 1 ? ` (+${failed.length - 1} more)` : ''}` : `${ok} moved to ${name}`);
+  }
+
+  /** The list was rebuilt under us: remember the dropped places among the saved ids. */
+  function saveOrderFor(ids, head, before) {
+    const all = (listOrder[orderKey()]?.ids ?? [...document.querySelectorAll('tr[data-work-package-id]')].map(r => r.dataset.workPackageId))
+      .filter(id => !ids.includes(id));
+    const at = before ? all.indexOf(before.dataset.workPackageId) : -1;
+    all.splice(at < 0 ? all.length : at, 0, ...ids);
+    listOrder = { ...listOrder, [orderKey()]: { ids: all, at: Date.now() } };
+    try { chrome.storage.local.set({ [CFG_LIST_ORDER]: listOrder }).catch(() => {}); } catch { /* context gone */ }
+    applyOrder();
+  }
+
+  /** Where a pointer at (x, y) would drop: { head, before, line } or null. */
+  function dropAt(x, y, dragged) {
+    const tr = document.elementFromPoint(x, y)?.closest?.('tr');
+    if (!tr) return null;
+    const head = groupHeadOf(tr);
+    if (!head) return null;
+    const rows = groupRows(head).filter(r => !dragged.includes(r));
+    let before, line;
+    if (tr.matches(GROUP_HEAD) || !isRow(tr)) {
+      before = rows[0] ?? null;
+      line = (before ?? head).getBoundingClientRect();
+      line = { y: before ? line.top : line.bottom, rect: line };
+    } else if (dragged.includes(tr)) {
+      return { head, before: tr.nextElementSibling && isRow(tr.nextElementSibling) ? tr.nextElementSibling : null, line: null };
+    } else {
+      const rect = tr.getBoundingClientRect();
+      const upper = y < rect.top + rect.height / 2;
+      const next = rows[rows.indexOf(tr) + 1] ?? null;
+      before = upper ? tr : next;
+      line = { y: upper ? rect.top : rect.bottom, rect };
+    }
+    return { head, before, line };
+  }
+
+  document.addEventListener('pointerdown', down => {
+    if (down.button !== 0 || !document.documentElement.classList.contains('blm-jira')) return;
+    const row = down.target.closest?.('tr[data-work-package-id]');
+    if (!row || down.target.closest(NO_DRAG)) return;
+    const fromHead = groupHeadOf(row);
+    if (!fromHead) return;                                     // not a grouped list
+    const id = row.dataset.workPackageId;
+    const ids = picked.has(id) ? [...picked] : [id];
+    const dragged = ids.flatMap(rowsOfId);
+    let ghost = null, lineEl = null, over = null, drop = null;
+
+    const mark = d => {
+      drop = d;
+      const head = d && d.head !== fromHead ? d.head : null;
+      if (over !== head) { over?.classList.remove('blm-drop-target'); over = head; over?.classList.add('blm-drop-target'); }
+      if (!d?.line) { lineEl?.remove(); lineEl = null; return; }
+      if (!lineEl) { lineEl = document.createElement('div'); lineEl.className = 'blm-drop-line'; document.body.append(lineEl); }
+      lineEl.style.cssText = `top:${d.line.y - 1}px;left:${d.line.rect.left}px;width:${d.line.rect.width}px`;
+    };
+    const move = e => {
+      if (!ghost) {
+        if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 6) return;
+        ghost = document.createElement('div');
+        ghost.className = 'blm-drag-ghost';
+        ghost.textContent = ids.length > 1 ? `${ids.length} work packages` : `#${id} ${row.querySelector('td.subject')?.textContent.trim().slice(0, 48) ?? ''}`;
+        document.body.append(ghost);
+        document.documentElement.classList.add('blm-status-dragging');
+        dragged.forEach(r => r.classList.add('blm-drag-source'));
+      }
+      ghost.style.transform = `translate(${e.clientX + 14}px, ${e.clientY + 10}px)`;
+      mark(dropAt(e.clientX, e.clientY, dragged));
+    };
+    const end = e => {
+      document.removeEventListener('pointermove', move, true);
+      document.removeEventListener('pointerup', end, true);
+      document.removeEventListener('pointercancel', end, true);
+      if (!ghost) return;
+      const target = e.type === 'pointerup' ? drop : null;
+      ghost.remove();
+      mark(null);
+      dragged.forEach(r => r.classList.remove('blm-drag-source'));
+      document.documentElement.classList.remove('blm-status-dragging');
+      // the click that ends a drag must not open the work package
+      window.addEventListener('click', ev => ev.stopPropagation(), { capture: true, once: true });
+      if (!target) return;
+      if (target.head === fromHead) placeRows(dragged.filter(r => groupHeadOf(r) === fromHead), fromHead, target.before);
+      else moveToStatus(ids, target.head, target.before);
+    };
+    document.addEventListener('pointermove', move, true);
+    document.addEventListener('pointerup', end, true);
+    document.addEventListener('pointercancel', end, true);
+  });
+
+  const dragStyle = document.createElement('style');
+  dragStyle.textContent = `
+    html.blm-status-dragging, html.blm-status-dragging * { cursor: grabbing !important; user-select: none !important; }
+    tr.blm-drag-source > td { opacity: .45; }
+    tr.blm-drop-target > td { background: rgba(12,102,228,.14) !important; }
+    .blm-drop-line { position: fixed; z-index: 10001; height: 2px; background: #0c66e4; pointer-events: none; border-radius: 1px; }
+    .blm-drag-ghost { position: fixed; left: 0; top: 0; z-index: 10002; pointer-events: none; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      padding: 6px 12px; border-radius: 8px; background: #fff; color: #172b4d; font: 500 13px/18px system-ui, sans-serif; box-shadow: 0 8px 24px rgba(9,30,66,.3); border: 1px solid #0c66e4; }`;
+  document.documentElement.append(dragStyle);
 
   let t;
   new MutationObserver(() => { clearTimeout(t); t = setTimeout(decorate, 30); })
