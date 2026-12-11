@@ -5,7 +5,8 @@ name: PR review
 #   2. review  - Claude reviews the diff with the project's own tech-lead / security-reviewer /
 #                ui-reviewer rules from .claude/agents and .claude/agent-memory, and posts one
 #                summary comment (per push) plus inline comments.
-# The review needs the ANTHROPIC_API_KEY repository secret; without it the job is skipped.
+# The review needs one repository secret: CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`, uses a
+# Claude Pro/Max subscription) or ANTHROPIC_API_KEY (pay-as-you-go API). Without either it is skipped.
 
 on:
   pull_request:
@@ -58,11 +59,11 @@ jobs:
       pull-requests: write
       id-token: write
     env:
-      HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+      HAS_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
     steps:
       - name: Note missing secret
         if: env.HAS_KEY != 'true'
-        run: echo "::notice::ANTHROPIC_API_KEY is not set, skipping the Claude review."
+        run: echo "::notice::Neither CLAUDE_CODE_OAUTH_TOKEN nor ANTHROPIC_API_KEY is set, skipping the Claude review."
 
       - uses: actions/checkout@v4
         if: env.HAS_KEY == 'true'
@@ -73,6 +74,7 @@ jobs:
         if: env.HAS_KEY == 'true'
         uses: anthropics/claude-code-action@v1
         with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           prompt: |
             REPO: ${{ github.repository }}
