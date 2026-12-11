@@ -2247,6 +2247,10 @@ const API_BASE = location.origin;   // only ever injected on the configured back
 
 /** wpId -> kids array once fetched, null while in flight, { failedAt } after an error. */
 const childCache = new Map();
+/** wpId -> the last children list that was loaded. The cache is emptied after each write
+ *  so the list refetches; the Children table's Assignee cells keep drawing from this copy
+ *  meanwhile, so OpenProject re-rendering its rows doesn't leave the column blank. */
+const lastKids = new Map();
 let lastChildWp = null;
 const RETRY_AFTER_MS = 30_000;
 /** `${kidId}:${field}` -> { name, href } while that write is in flight. */
@@ -2546,7 +2550,7 @@ function buildChildren(wpId, kids) {
  *  failure (a fetch is started when needed). Opening another work package, or
  *  leaving work packages (wpId null), drops the cache so each visit is fresh. */
 function childrenFor(wpId) {
-  if (wpId !== lastChildWp) { childCache.clear(); writeErrors.clear(); lastChildWp = wpId; closePicker(); }
+  if (wpId !== lastChildWp) { childCache.clear(); lastKids.clear(); writeErrors.clear(); lastChildWp = wpId; closePicker(); }
   if (!wpId) return null;
   const cached = childCache.get(wpId);
   if (cached === undefined || (cached?.failedAt && Date.now() - cached.failedAt > RETRY_AFTER_MS)) {
@@ -2555,14 +2559,16 @@ function childrenFor(wpId) {
     fetchChildren(wpId)
       .then(kids => {
         // A refetch during a save must not show the old value.
-        childCache.set(wpId, kids.map(k => {
+        const merged = kids.map(k => {
           let out = k;
           for (const field of ['assignee', 'status']) {
             const p = pendingWrites.get(`${k.id}:${field}`);
             if (p) out = { ...out, [field]: p.name, [`${field}Href`]: p.href };
           }
           return out;
-        }));
+        });
+        childCache.set(wpId, merged);
+        lastKids.set(wpId, merged);
         schedule();
       })
       .catch(() => childCache.set(wpId, { failedAt: Date.now() }));
@@ -2731,7 +2737,9 @@ window.addEventListener('resize', queueJump);
 function updateKid(wpId, kidId, patch) {
   const kids = childCache.get(wpId);
   if (!Array.isArray(kids)) return;
-  childCache.set(wpId, kids.map(k => (k.id === kidId ? { ...k, ...patch } : k)));
+  const next = kids.map(k => (k.id === kidId ? { ...k, ...patch } : k));
+  childCache.set(wpId, next);
+  lastKids.set(wpId, next);
   schedule();
 }
 
@@ -3438,7 +3446,7 @@ function renderTableAssignees() {
   const views = document.querySelectorAll('.work-packages--details, .work-packages--show-view');
   const tables = [...views].flatMap(v => [...v.querySelectorAll('.work-package-table')]);
   if (!wpId || !tables.length) return;
-  const kids = childrenFor(wpId);
+  const kids = childrenFor(wpId) ?? lastKids.get(wpId);
   if (!kids) return;
   prefetchPeople(kids);
   const byId = new Map(kids.map(k => [k.id, k]));
@@ -3477,7 +3485,13 @@ function renderTableAssignees() {
       const key = `${k.id}:assignee`;
       const sig = [k.assigneeHref, k.assignee, pendingWrites.has(key), writeErrors.get(key) ?? ''].join('|');
       const cell = row.querySelector(':scope > td.blm-assign-cell');
-      if (cell?.dataset.sig === sig) continue;
+      if (cell?.dataset.sig === sig) {
+        // OpenProject redraws a row's own cells after a save; if our cell was added while
+        // its Status cell was missing it sits at the end, so move it back before Status.
+        const status = row.querySelector(':scope > td.status');
+        if (status && cell.nextElementSibling !== status) status.before(cell);
+        continue;
+      }
 
       const fresh = el('td', 'blm-assign-cell');
       fresh.dataset.sig = sig;
