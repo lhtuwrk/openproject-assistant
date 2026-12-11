@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>AI mark (real files)</title>
+<link rel="stylesheet" href="../shared/tokens.css" />
+<link rel="stylesheet" href="../shared/ai-mark.css" />
+<style>
+  body { background: var(--bg); color: var(--text); font: 13px system-ui; padding: 24px; display: grid; gap: 16px; }
+  .row { display: flex; gap: 22px; flex-wrap: wrap; }
+  .c { display: grid; justify-items: center; gap: 6px; font-size: 40px; }
+  .c small { font-size: 11px; color: var(--muted); }
+</style></head>
+<body>
+  <div class="row" id="row"></div>
+  <div class="row" id="light" style="background:#f7f7f8;padding:12px;border-radius:12px"></div>
+<script type="module">
+  import { CLAUDE_ICON } from '../shared/claude-icon.js';
+  const S = ['', 'idle', 'thinking', 'writing', 'drafting', 'applying', 'done', 'error', 'offline'];
+  const html = S.map(s => `<div class="c" data-mark="${s}">${CLAUDE_ICON}<small>${s || 'still'}</small></div>`).join('');
+  document.getElementById('row').innerHTML = html;
+  document.getElementById('light').innerHTML = html;
+  document.getElementById('light').style.setProperty('--op-blue', '#1a67a3');
+</script>
+</body></html>

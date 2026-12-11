@@ -390,4 +390,26 @@ await test('workloadBrief and hoursBrief total per person', () => {
   assert.equal(C.hoursBrief('Hours', []), 'Hours: nothing logged.');
 });
 
+await test('blm-show: parseShow allow-list, real-data rows, SVG escapes labels', async () => {
+  const H = await import('../shared/assistant-chart.js');
+  const fence = j => '```blm-show\n' + JSON.stringify(j) + '\n```';
+  assert.deepEqual(H.parseShow(fence({ charts: [{ chart: 'burndown' }, { chart: 'workload' }, { chart: 'status' }] })).map(c => c.chart), ['burndown', 'workload']);   // at most MAX_SHOWS
+  assert.deepEqual(H.parseShow(fence({ charts: [{ chart: 'toString' }, { chart: 'hack<script>' }, { chart: 5 }, null] })), []);
+  assert.deepEqual(H.parseShow(fence({ charts: [{ chart: 'burndown', sprint: 'Sprint A' }] })), [{ chart: 'burndown', sprint: 'Sprint A' }]);
+  assert.deepEqual(H.parseShow(fence({ charts: [{ chart: 'burndown', sprint: 'a\nb' }] })), [{ chart: 'burndown' }]);
+  assert.deepEqual(H.parseShow('no block'), []);
+  assert.deepEqual(H.parseShow('```blm-show\nnot json\n```'), []);
+  const w = (who, status, pts) => ({ storyPoints: pts, _links: { assignee: who ? { title: who } : undefined, status: { title: status } } });
+  const items = [w('Ann', 'New', 5), w('Ann', 'Closed', 8), w('Bob', 'New', 2), w(null, 'In progress', 1)];
+  assert.deepEqual(H.workloadRows(items).map(r => [r.label, r.open, r.done]), [['Ann', 5, 8], ['Bob', 2, 0], ['Unassigned', 1, 0]]);
+  assert.deepEqual(H.statusRows(items).map(r => [r.label, r.open]), [['New', 2], ['Closed', 1], ['In progress', 1]]);
+  const svg = H.barsSvg(H.workloadRows([w('<img src=x onerror=alert(1)>', 'New', 3)]), 'pts');
+  assert.ok(!svg.includes('<img'), 'label must be escaped');
+  const days = [{ d: '2026-05-01', left: 10 }, { d: '2026-05-02', left: 8 }, { d: '2026-05-03', left: null }];
+  const bd = H.burndownSvg({ days, ideal: [10, 5, 0] });
+  assert.match(bd, /<path class="ch-line"/);
+  assert.match(bd, /2026-05-02: 8 pts left/);
+  assert.ok(H.showPrompt().includes('- burndown:'));
+});
+
 console.log(`\n${n} checks passed`);

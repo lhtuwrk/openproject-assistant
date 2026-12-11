@@ -52,7 +52,12 @@
       "use_dynamic_url": true
     },
     {
-      "resources": ["pages/viewer.html", "pages/assistant.html"],
+      "resources": ["pages/assistant.html"],
+      "matches": ["http://*/*", "https://*/*"],
+      "use_dynamic_url": true
+    },
+    {
+      "resources": ["pages/viewer.html"],
       "matches": ["http://*/*", "https://*/*"]
     }
   ],

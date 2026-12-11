@@ -6,7 +6,7 @@
 import { fetchRelations, fetchAttachments, fetchBacklogBlob, fetchTimeEntries, idFromHref } from './api.js';
 
 const TRACKED_KEY = '__blm_tracked';
-const DEFAULT_DONE = new Set(['resolved', 'closed', 'done', 'rejected']);   // as pages/viewer.js
+export const DEFAULT_DONE = new Set(['resolved', 'closed', 'done', 'rejected']);   // as pages/viewer.js
 const MAX_DAYS = 31;
 
 /** Today in ICT (UTC+7), as background.js dates its snapshots. */
@@ -59,6 +59,31 @@ export async function sprintBrief(versionName) {
   return `Sprint "${versionName}" (${v.startDate} → ${v.endDate ?? '?'}), from this extension's daily burndown snapshots (story points; done = Resolved, Closed, Done, Rejected):
 ${lines.join('\n')}
 Latest by status: ${byStatus}.${ideal}`;
+}
+
+/**
+ * The sprint's burndown as chart data: one entry per day start→end (left = points not done, null for
+ * days without a snapshot, i.e. the future) and the ideal straight line. null when not tracked here.
+ */
+export async function sprintSeries(versionName) {
+  if (!versionName) return null;
+  const tracked = (await chrome.storage.local.get(TRACKED_KEY))[TRACKED_KEY] ?? [];
+  const v = tracked.find(t => t.versionName === versionName);
+  if (!v?.startDate) return null;
+  const days = daysBetween(v.startDate, v.endDate && v.endDate >= v.startDate ? v.endDate : ictToday());
+  const snaps = await chrome.storage.local.get(days.map(d => `${d}__${versionName}`));
+  const pts = s => Number(s.point) || 0;
+  let total0 = null;
+  const series = days.map(d => {
+    const snap = snaps[`${d}__${versionName}`];
+    if (!snap?.statuses) return { d, left: null };
+    const total = snap.statuses.reduce((a, s) => a + pts(s), 0);
+    total0 ??= total;
+    return { d, left: snap.statuses.filter(s => !DEFAULT_DONE.has(String(s.status).toLowerCase())).reduce((a, s) => a + pts(s), 0) };
+  });
+  if (total0 == null) return null;
+  const span = Math.max(1, days.length - 1);
+  return { name: versionName, days: series, ideal: series.map((_, i) => total0 * (1 - i / span)) };
 }
 
 const TEXT_TYPE = /^(text\/|application\/(json|xml|csv|x-yaml|yaml|sql|javascript))/;

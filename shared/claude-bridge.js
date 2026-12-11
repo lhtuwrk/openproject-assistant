@@ -47,18 +47,22 @@ const post = async (path, body, signal) => open(path, {
 
 export const bridgeHealth = async () => (await open('/health')).json();
 
+/** The plugin skills the chat can use: [{ ref: 'rocket:story-summary', name, description }]. An older bridge has none. */
+export const listSkills = async () => (await (await open('/skills')).json()).skills ?? [];
+
 /** Asks Claude, optionally following a plugin skill the bridge has mounted (e.g. 'rocket:design-test-case');
  *  with a JSON schema, resolves to the object it filled, else to its text. */
-export async function askClaude(prompt, schema, skill) {
-  const r = await (await post('/ask', { prompt, schema, skill })).json();
+export async function askClaude(prompt, schema, skill, untrusted) {
+  const r = await (await post('/ask', { prompt, schema, skill, untrusted })).json();
   if (schema && !r.structured) throw new Error("Claude's answer didn't come back in the expected shape; try again");
   return schema ? r.structured : r.result;
 }
 
 /** Streams one chat turn: calls onDelta with each piece of text as Claude writes it; resolves when it's done.
- *  Aborting the signal stops Claude on the bridge too. */
-export async function streamChat(prompt, system, onDelta, signal) {
-  const res = await post('/chat', { prompt, system }, signal);
+ *  Aborting the signal stops Claude on the bridge too. `untrusted`: strings other people wrote (story, comments,
+ *  read results); the bridge fences them off as data, apart from the user's own prompt. */
+export async function streamChat(prompt, system, onDelta, signal, untrusted, skill) {
+  const res = await post('/chat', { prompt, system, untrusted, skill }, signal);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = '';
   for (;;) {

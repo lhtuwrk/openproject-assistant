@@ -206,6 +206,11 @@ export async function fetchWorkPackagesByQuery(projectId, queryId, maxPages = 1)
   );
 }
 
+/** The name of a saved view (query), e.g. "Credit Utility 26.12.A" for a sprint's view. */
+export async function fetchQueryName(queryId) {
+  return (await apiFetch(`/api/v3/queries/${queryId}`)).name ?? '';
+}
+
 /**
  * Fetches a single work package by id (regardless of which version it currently
  * belongs to).  Used to re-fetch stories that have LEFT a tracked version so their

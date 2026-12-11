@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI mark: one-line o·p</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1d2026; --muted: #6b6f78; --border: #e3e5ea;
+    --op: #1a67a3; --op-2: #2f8fd8; --claude: #d97757;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111317; --card: #1a1d23; --text: #e8eaee; --muted: #9a9ea8; --border: #2a2e36; --op: #3d8fd6; --op-2: #6cb4f0; }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--text); padding: 28px 16px; }
+  main { max-width: 1040px; margin: 0 auto; display: grid; gap: 18px; }
+  h1 { font-size: 22px; letter-spacing: -.02em; }
+  .lead { color: var(--muted); max-width: 680px; }
+  .concept { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; display: grid; gap: 14px; }
+  .head { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+  .head h2 { font-size: 16px; }
+  .head p { color: var(--muted); font-size: 13px; max-width: 520px; }
+  .sizes { display: flex; align-items: end; gap: 14px; }
+  .fab { width: 50px; height: 50px; border-radius: 50%; background: var(--bg); border: 1px solid var(--border); display: grid; place-items: center; }
+  #compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+  .ctx { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; display: grid; gap: 14px; }
+  .ctx h2 { font-size: 16px; }
+  .big { display: flex; justify-content: center; padding: 8px 0; }
+  .scene { position: relative; height: 92px; border-radius: 12px; background: repeating-linear-gradient(0deg, var(--bg) 0 18px, var(--border) 18px 19px); border: 1px solid var(--border); }
+  .scene .fab { position: absolute; right: 14px; bottom: 14px; background: #d97757; border: 0; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+  .scene .fab .mk .line { stroke: #fff; } .scene .fab .mk .spark { fill: #fff; stroke: #d97757; }
+  .pop-head { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 15px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
+  .msg { display: flex; gap: 8px; align-items: flex-start; padding: 8px 11px; border-radius: 12px; background: var(--bg); border: 1px solid var(--border); font-size: 13px; }
+  .tag { font-size: 11px; color: var(--muted); }
+  .states { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+  .cell { display: grid; justify-items: center; gap: 6px; padding: 12px 6px 10px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); cursor: pointer; font: inherit; color: inherit; }
+  .cell b { font-size: 12px; }
+  .cell small { font-size: 11px; color: var(--muted); text-align: center; line-height: 1.3; }
+
+  /* ─── the mark: one continuous o·p line + the Claude spark ───────────── */
+  .mk { display: inline-block; width: 1em; height: 1em; font-size: 40px; line-height: 0; }
+  .mk svg { width: 100%; height: 100%; overflow: visible; display: block; }
+  .mk .line { fill: none; stroke: var(--op); stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+  .mk .glint { fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 0 100; opacity: 0; }
+  .mk .spark, .mk .ray { transform-box: fill-box; transform-origin: center; }
+  .mk .spark { fill: var(--claude); stroke: var(--card); stroke-width: 1.5; paint-order: stroke; }
+  .cell .mk .spark, .fab .mk .spark { stroke: var(--bg); }
+  .mk .ray { stroke: var(--claude); stroke-width: 1.3; stroke-linecap: round; opacity: 0; }
+  .mk .bead { fill: #fff; stroke: var(--op-2); stroke-width: 1.3; opacity: 0; offset-path: var(--line); offset-rotate: 0deg; offset-anchor: 0 0; transform-box: view-box; transform-origin: 0 0; }
+
+  /* idle — the spark twinkles; one bead strolls along the line */
+  .mk[data-state="idle"] .spark { animation: twinkle 4.5s ease-in-out infinite; }
+  .mk[data-state="idle"] .b1 { opacity: 1; animation: ride 12s linear infinite; }
+
+  /* thinking — two beads chase each other round the line, the spark spins */
+  .mk[data-state="thinking"] .bead { opacity: 1; animation: ride 1.6s cubic-bezier(.45,.05,.55,.95) infinite; }
+  .mk[data-state="thinking"] .b2 { animation-delay: -.8s; }
+  .mk[data-state="thinking"] .spark { animation: spin 1.6s cubic-bezier(.6,0,.4,1) infinite; }
+
+  /* writing — light flows down the line as words stream, the spark beats */
+  .mk[data-state="writing"] .glint { opacity: .9; stroke-dasharray: 14 86; animation: flow .9s linear infinite; }
+  .mk[data-state="writing"] .spark { animation: beat .45s ease-in-out infinite; }
+
+  /* drafting — the spark is the pen: the line is drawn out of it, again and again */
+  .mk[data-state="drafting"] .line { stroke-dasharray: 100; animation: pen 2s cubic-bezier(.65,0,.35,1) infinite; }
+  .mk[data-state="drafting"] .spark { animation: nib 2s ease-in-out infinite; }
+
+  /* applying — saving to OpenProject: the whole line pulses and a bead rushes through */
+  .mk[data-state="applying"] .line { animation: pulse .8s ease-in-out infinite; }
+  .mk[data-state="applying"] .b1 { opacity: 1; animation: ride .8s cubic-bezier(.7,0,.3,1) infinite; }
+  .mk[data-state="applying"] .spark { animation: beat .4s ease-in-out infinite; }
+
+  /* done — the line is drawn once, start to end, and the spark bursts */
+  .mk[data-state="done"] .line { stroke-dasharray: 100; animation: draw .6s cubic-bezier(.16,1,.3,1) both; }
+  .mk[data-state="done"] .spark { animation: pop .6s .45s cubic-bezier(.16,1,.3,1) both; }
+  .mk[data-state="done"] .ray { animation: rays .6s .5s ease-out both; }
+
+  /* error / offline */
+  .mk[data-state="error"], .mk[data-state="offline"] { filter: grayscale(1); opacity: .55; }
+  .mk[data-state="error"] svg { animation: shake .42s ease-in-out both; }
+  .mk[data-state="offline"] .spark { opacity: .3; }
+
+  @keyframes twinkle { 0%, 82%, 100% { transform: scale(1) rotate(0); } 88% { transform: scale(1.4) rotate(45deg); } 94% { transform: scale(.9) rotate(90deg); } }
+  @keyframes spin { 50% { transform: rotate(180deg) scale(.7); } 100% { transform: rotate(360deg); } }
+  @keyframes beat { 50% { transform: scale(1.35); } }
+  @keyframes nib { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.3) rotate(45deg); } }
+  @keyframes pop { 0% { transform: scale(0) rotate(-90deg); } 60% { transform: scale(1.5) rotate(10deg); } 100% { transform: scale(1); } }
+  @keyframes rays { 0% { opacity: 0; stroke-dasharray: 0 4; } 40% { opacity: 1; } 100% { opacity: 0; stroke-dasharray: 3 4; stroke-dashoffset: -4; } }
+  @keyframes shake { 20% { transform: translateX(-2px); } 40% { transform: translateX(2px); } 60% { transform: translateX(-1.5px); } 80% { transform: translateX(1px); } }
+  @keyframes ride { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+  @keyframes flow { from { stroke-dashoffset: 14; } to { stroke-dashoffset: -100; } }
+  @keyframes pen { 0% { stroke-dashoffset: 100; } 60%, 80% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+  @keyframes draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+  @keyframes pulse { 50% { stroke-width: 3; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mk *, .mk svg { animation: none !important; }
+    .mk .ray, .mk .bead, .mk .glint { opacity: 0 !important; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="g" x1="4" y1="21" x2="20" y2="3" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="var(--op)" /><stop offset=".6" stop-color="var(--op-2)" /><stop offset="1" stop-color="var(--claude)" />
+    </linearGradient>
+  </defs>
+</svg>
+
+<main>
+  <div>
+    <h1>AI mark: one line, o·p</h1>
+    <p class="lead">OpenProject's own one-line o·p mark, redrawn in OpenProject blue: up the p's stem, round its bowl, along the bar, round the o, ending just under the bar. Two places for the Claude spark. Click any state to replay it.</p>
+  </div>
+  <div id="compare"></div>
+  <div id="concepts"></div>
+</main>
+
+<script>
+  // The one stroke, start → end: stem bottom, up, the p's bowl, across to the left, the o's bowl, back up beside the stem.
+  // OpenProject's mark as one line: the p's stem (its stub below the bar, then above it), the p's bowl,
+  // the bar running left, the o's bowl, ending just under the bar. The gaps under the bar are where the line passes beneath it.
+  const LINE = 'M13.92 17.62V15.8M13.92 11.93V5.82A2.4 2.4 0 0 1 16.32 3.42H18.43A2.4 2.4 0 0 1 20.83 5.82V9.53A2.4 2.4 0 0 1 18.43 11.93H5.52A2.4 2.4 0 0 0 3.12 14.33V18.15A2.4 2.4 0 0 0 5.52 20.55H7.53A2.4 2.4 0 0 0 9.93 18.15V15.8';
+  document.documentElement.style.setProperty('--line', `path("${LINE}")`);
+
+  const spark = (x, y, r) => {
+    const a = .11 * r, b = .33 * r;
+    return `M${x} ${y - r}C${x + a} ${y - b} ${x + b} ${y - a} ${x + r} ${y}C${x + b} ${y + a} ${x + a} ${y + b} ${x} ${y + r}C${x - a} ${y + b} ${x - b} ${y + a} ${x - r} ${y}C${x - b} ${y - a} ${x - a} ${y - b} ${x} ${y - r}Z`;
+  };
+  const rays = (x, y, r) => `M${x} ${y - r - 2.4}V${y - r - 1.2}M${x + r + 2.4} ${y}H${x + r + 1.2}M${x} ${y + r + 2.4}V${y + r + 1.2}M${x - r - 2.4} ${y}H${x - r - 1.2}`;
+  const body = (sx, sy, sr) => `
+    <path class="line" pathLength="100" d="${LINE}" />
+    <path class="glint" pathLength="100" d="${LINE}" />
+    <circle class="bead b1" r="1.9" /><circle class="bead b2" r="1.9" />
+    <path class="spark" d="${spark(sx, sy, sr)}" /><path class="ray" d="${rays(sx, sy, sr)}" />`;
+
+  const CONCEPTS = [
+    { name: 'E1 · Spark as the pen', idea: "The spark sits at the free end of the p's stem, where the line starts: Claude is the pen that draws OpenProject.", svg: body(13.92, 20.3, 2.5) },
+    { name: 'E2 · Spark in the corner', idea: 'The OpenProject mark stays whole and the spark fills its empty top-left corner.', svg: body(6.4, 6.2, 3.3) },
+  ];
+  const STATES = [
+    ['idle', 'Idle', 'button at rest'],
+    ['thinking', 'Thinking', 'waiting for Claude'],
+    ['writing', 'Writing', 'streaming a reply'],
+    ['drafting', 'Drafting', 'writing a proposed change'],
+    ['applying', 'Applying', 'saving to OpenProject'],
+    ['done', 'Applied', 'change landed'],
+    ['error', 'Error', 'request failed'],
+    ['offline', 'Offline', 'bridge not running'],
+  ];
+  const mark = (c, state, size) => `<span class="mk" data-state="${state}" style="font-size:${size}px"><svg viewBox="0 0 24 24" aria-hidden="true">${c.svg}</svg></span>`;
+  document.getElementById('compare').innerHTML = CONCEPTS.map(c => `
+    <section class="ctx">
+      <h2>${c.name}</h2>
+      <div class="big">${mark(c, 'idle', 150)}</div>
+      <div><p class="tag">Floating button on the backlog (white on Claude orange)</p>
+        <div class="scene"><span class="fab">${mark(c, 'idle', 28)}</span></div></div>
+      <div><p class="tag">Popup header</p>
+        <div class="pop-head">${mark(c, 'idle', 20)} Claude assistant</div></div>
+      <div><p class="tag">Reply streaming in</p>
+        <div class="msg">${mark(c, 'writing', 18)}<span>Mình sẽ thêm subtask verify trên môi trường INT…</span></div></div>
+      <div><p class="tag">Proposed change being applied</p>
+        <div class="msg">${mark(c, 'applying', 18)}<span>Applying… Add 1 subtask · Verify on INT</span></div></div>
+    </section>`).join('');
+  document.getElementById('concepts').innerHTML =CONCEPTS.map(c => `
+    <section class="concept">
+      <div class="head">
+        <div class="sizes">${[72, 40, 24, 16].map(s => mark(c, 'idle', s)).join('')}<span class="fab">${mark(c, 'idle', 26)}</span></div>
+        <div><h2>${c.name}</h2><p>${c.idea}</p></div>
+      </div>
+      <div class="states">${STATES.map(([s, name, when]) => `<button class="cell" type="button">${mark(c, s, 36)}<b>${name}</b><small>${when}</small></button>`).join('')}</div>
+    </section>`).join('');
+  document.addEventListener('click', e => {
+    const m = e.target.closest('.cell')?.querySelector('.mk');
+    if (!m) return;
+    const s = m.dataset.state;
+    m.dataset.state = 'none'; void m.offsetWidth;
+    requestAnimationFrame(() => { m.dataset.state = s; });
+  });
+</script>
+</body>
+</html>
