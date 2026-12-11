@@ -101,6 +101,7 @@ let filesEnabled = true;
 // "Type and priority as icons": the list's Type and Priority cells show only their
 // icon, the name as a tooltip. Jira style and iOS; off by default.
 const CFG_ICON_ONLY   = '__blm_icon_only';
+const CFG_SMOOTH      = '__blm_ios_smooth_hover';   // drop idle mouse moves (see the mousemove listener)
 const ICON_ONLY_CLASS = 'blm-icon-only';
 let iconOnly = false;
 let iconCellsTitled = false;
@@ -5125,14 +5126,15 @@ function endDrag() {
   document.removeEventListener('mousemove', startDrag, true);
   if (!dragging) return;
   dragging = false;
-  document.documentElement.classList.remove('blm-dragging');
+  if (!iosLayout()) document.documentElement.classList.remove('blm-dragging');
   schedule();
 }
 function startDrag(e) {
   if (Math.hypot(e.clientX - downX, e.clientY - downY) < DRAG_PX) return;   // a click, not a drag
   document.removeEventListener('mousemove', startDrag, true);
   dragging = true;
-  document.documentElement.classList.add('blm-dragging');
+  // iOS transitions are short colour fades; the class costs a ~200 ms full-page style recalc at each end of a drag
+  if (!iosLayout()) document.documentElement.classList.add('blm-dragging');
 }
 document.addEventListener('mousedown', e => {
   // The children's reorder grip runs its own drag and wants its row transitions.
@@ -5178,6 +5180,15 @@ function syncTabHeading() {
     if (tabs.dataset.blmTab !== name) tabs.dataset.blmTab = name;
   }
 }
+
+let smoothHover = true;
+// OpenProject listens to mousemove inside Angular's zone, so every pointer move over the
+// list triggered a full change-detection pass (measured 50-325 ms on a 100-row list).
+// Nothing it does there needs an idle move: drags and resizes hold a button, and hover
+// states come from CSS and mouseover. Capture on window runs before OpenProject's.
+window.addEventListener('mousemove', (e) => {
+  if (smoothHover && e.buttons === 0 && /\/work_packages(\/|$)/.test(location.pathname)) e.stopImmediatePropagation();
+}, true);
 
 function schedule() {
   if (frame || dragging) return;
@@ -5249,7 +5260,8 @@ function disableAssign() {
 // Runs at document_start: applied before the first paint so the header never
 // flashes OpenProject blue, then corrected once the stored switch is read.
 applyClasses();
-chrome.storage.local.get([CFG_JIRA_SKIN, CFG_CHILD_ASSIGN, CFG_ACTIVITY_ON, CFG_FILES_ON, CFG_THEME, CFG_ANIMATION, CFG_QUOTE, CFG_ICON_ONLY, CFG_LABEL_TAGS]).then(s => {
+chrome.storage.local.get([CFG_JIRA_SKIN, CFG_CHILD_ASSIGN, CFG_ACTIVITY_ON, CFG_FILES_ON, CFG_THEME, CFG_ANIMATION, CFG_QUOTE, CFG_ICON_ONLY, CFG_LABEL_TAGS, CFG_SMOOTH]).then(s => {
+  smoothHover = s[CFG_SMOOTH] ?? true;
   iconOnly  = s[CFG_ICON_ONLY] ?? false;
   labelTags = s[CFG_LABEL_TAGS] ?? true;
   quoteEnabled = s[CFG_QUOTE] ?? true;
@@ -5280,6 +5292,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
   if (CFG_ANIMATION in changes) animationEnabled = changes[CFG_ANIMATION].newValue ?? true;
   if (CFG_ICON_ONLY in changes) iconOnly = changes[CFG_ICON_ONLY].newValue ?? false;
+  if (CFG_SMOOTH in changes) smoothHover = changes[CFG_SMOOTH].newValue ?? true;
   if (CFG_LABEL_TAGS in changes) labelTags = changes[CFG_LABEL_TAGS].newValue ?? true;
   if (CFG_JIRA_SKIN in changes) {
     skinEnabled = changes[CFG_JIRA_SKIN].newValue ?? true;

@@ -514,7 +514,7 @@ function getChartColors() {
     // Every other status gets the next of these; they cycle if there are more statuses than colours
     statusPalette: light ? ['#8b5cf6', '#d6336c', '#0e7490', '#c2410c', '#6d28d9', '#047857', '#a16207', '#be185d']
                          : ['#b79cff', '#f38ba8', '#89dceb', '#fab387', '#cba6f7', '#94e2d5', '#e5c890', '#f5c2e7'],
-    bucketAlpha:     light ? 0.45      : 0.50,
+    bucketAlpha:     light ? 0.26      : 0.30,
   };
 }
 
@@ -625,24 +625,54 @@ function drawBurndownChart(canvas, { xDates, actual, doneActual, showBuckets = f
       // Solid edge on top of each band so the boundaries read clearly
       ctx.beginPath();
       actual.forEach((p, k) => { const x = xAt(p.dayIndex), y = yAt(cum[k][li]); k === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); });
-      ctx.strokeStyle = l.color; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.globalAlpha = 0.8; ctx.strokeStyle = l.color; ctx.lineWidth = 1.2; ctx.stroke(); ctx.globalAlpha = 1;
     });
-    // Name each band right on the chart, at the latest point
-    const lastK = actual.length - 1, lx = xAt(actual[lastK].dayIndex) - 12;
-    ctx.font = 'bold 12px -apple-system,sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    // Name every band with a small tag (colour dot, name, points). The tags sit in a column to the
+    // right of the latest point, in the empty days ahead, each joined to its band by a thin line, so
+    // a thin band or one under the Remaining line's numbers is still named. Tags never overlap. With
+    // no room on the right (the chart ends at the latest day) they sit inside the plot instead, and a
+    // band too thin or too close to the Remaining line's numbers goes unnamed there.
+    const lastK = actual.length - 1, lastX = xAt(actual[lastK].dayIndex), TAG_H = 18, STEP = TAG_H + 2;
+    ctx.font = '600 11px -apple-system,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const tags = [];
     layers.forEach((l, li) => {
       const v = l.at(actual[lastK]);
       if (v <= 0) return;
       const yTop = yAt(cum[lastK][li]), yBot = yAt(li ? cum[lastK][li - 1] : 0);
-      if (yBot - yTop < 16) return;
-      const label = `${l.label} · ${Number.isInteger(v) ? v : v.toFixed(1)}`;
-      const tw = ctx.measureText(label).width + 12, y = (yTop + yBot) / 2;
-      ctx.fillStyle = C.bg; ctx.globalAlpha = 0.85;
-      ctx.beginPath(); ctx.roundRect(lx - tw + 6, y - 10, tw, 20, 4); ctx.fill(); ctx.globalAlpha = 1;
-      ctx.strokeStyle = l.color; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.roundRect(lx - tw + 6, y - 10, tw, 20, 4); ctx.stroke();
-      ctx.fillStyle = C.label; ctx.fillText(label, lx, y);
+      const name = l.label.length > 16 ? l.label.slice(0, 15) + '…' : l.label;
+      const label = `${name} · ${Number.isInteger(v) ? v : v.toFixed(1)}`;
+      tags.push({ l, yTop, yBot, mid: (yTop + yBot) / 2, y: (yTop + yBot) / 2, label, tw: ctx.measureText(label).width + 24 });
     });
+    const outside = lastX + 64 + Math.max(0, ...tags.map(t => t.tw)) <= PAD.left + CW;
+    if (outside) {
+      let below = Infinity;                                  // tags run bottom to top
+      for (const t of tags) { if (below - t.y < STEP) t.y = below - STEP; below = t.y; }
+      const floor = PAD.top + TAG_H / 2;
+      if (tags.length && tags[tags.length - 1].y < floor) {  // pushed above the plot: pack down from the top
+        let above = floor - STEP;
+        for (const t of tags.slice().reverse()) { if (t.y - above < STEP) t.y = above + STEP; above = t.y; }
+      }
+    }
+    const clearTop = yAt(actual[lastK].value) + 40;          // inside the plot: below the Remaining numbers
+    let below = Infinity;
+    for (const t of tags) {
+      let x, y = t.y;
+      if (outside) {
+        x = lastX + 64;
+        ctx.strokeStyle = t.l.color; ctx.globalAlpha = 0.7; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(lastX + 3, t.mid); ctx.lineTo(x - 3, y); ctx.stroke(); ctx.globalAlpha = 1;
+      } else {
+        if (t.yBot - t.yTop < 14) continue;
+        if (below - y < STEP) y = below - STEP;
+        if (y - TAG_H / 2 < t.yTop - 2 || y - TAG_H / 2 < clearTop) continue;
+        below = y;
+        x = lastX - 12 - t.tw;
+      }
+      ctx.fillStyle = C.bg; ctx.globalAlpha = 0.92;
+      ctx.beginPath(); ctx.roundRect(x, y - TAG_H / 2, t.tw, TAG_H, TAG_H / 2); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.fillStyle = t.l.color; ctx.beginPath(); ctx.arc(x + 10, y, 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = C.label; ctx.fillText(t.label, x + 18, y);
+    }
   }
 
   // ── Done line ─────────────────────────────────────────────────────────────────

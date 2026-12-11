@@ -15,6 +15,17 @@ globalThis.__blmIosLoaded = true;
 const CFG_IOS   = '__blm_ios';
 const CFG_THEME = '__blm_theme';   // 'dark' | 'light', mirrored from the Settings theme picker
 const CFG_COMPACT = '__blm_ios_compact';   // Compact layout (Settings / Quick settings)
+const CFG_HIDE = '__blm_ios_split_hide';     // columns hidden while the split view is open
+const CFG_HIDE_TB = '__blm_ios_hide_tb';      // toolbar buttons hidden (keys of TB_SEL)
+const CFG_HIDE_ACTS = '__blm_ios_hide_rowacts';   // the (i) and ... buttons on every row
+const TB_SEL = {
+  burndown: '.blm-burndown-item',
+  view: '#wp-view-toggle-button',
+  details: '#work-packages-details-view-button',
+  timeline: '#work-packages-timeline-mode-selection',
+  zen: '#work-packages-zen-mode-toggle-button',
+};
+const DEFAULT_HIDE = ['author', 'updatedAt', 'version'];
 const ROOT_CLASS = 'blm-ios';
 const WP_CLASS   = 'blm-ios-wp';
 const BL_CLASS   = 'blm-ios-bl';
@@ -31,6 +42,11 @@ const cache  = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storag
 let enabled = cached(CFG_IOS) === '1';
 let theme = cached(CFG_THEME) === 'light' ? 'light' : 'dark';
 let compact = cached(CFG_COMPACT) === '1';
+// Column ids go into a selector: only plain identifiers get through.
+const toCols = (v) => (Array.isArray(v) ? v : String(v ?? '').split(',')).filter(c => /^[A-Za-z][A-Za-z0-9_]*$/.test(c));
+let hideCols = toCols(cached(CFG_HIDE) ?? DEFAULT_HIDE);
+let hideTb = toCols(cached(CFG_HIDE_TB)).filter(k => k in TB_SEL);
+let hideActs = cached(CFG_HIDE_ACTS) === '1';
 
 const onWorkPackagePage = () => /\/work_packages(\/|$)/.test(location.pathname);
 const onBacklogsPage    = () => /\/backlogs(\/|$)/.test(location.pathname);
@@ -396,8 +412,8 @@ function untagCells() {
     delete el.dataset.blmICount;
     delete el.dataset.blmIType;
   });
-  const ATTRS = ['data-blm-i-last', 'data-blm-i-rel-list', 'data-blm-i-notif-list', 'data-blm-i-watch-list', 'data-blm-i-grow',
-    'data-blm-i-group', 'data-blm-i-cf', 'data-blm-i-act', 'data-blm-i-lt'];
+  const ATTRS = ['data-blm-i-pressed', 'data-blm-i-opening', 'data-blm-i-switching', 'data-blm-i-last', 'data-blm-i-rel-list', 'data-blm-i-notif-list', 'data-blm-i-watch-list', 'data-blm-i-grow',
+    'data-blm-i-group', 'data-blm-i-cf', 'data-blm-i-act', 'data-blm-i-lt', 'data-blm-col', 'data-blm-tb'];
   document.querySelectorAll(ATTRS.map(a => `[${a}]`).join(', ')).forEach(el => {
     for (const a of ATTRS) el.removeAttribute(a);
   });
@@ -406,9 +422,10 @@ function untagCells() {
     'blm-i-search', 'blm-i-foot', 'blm-i-hl', 'blm-i-groupby', 'blm-i-side-title', 'blm-i-empty-state'];
   document.querySelectorAll(MARKS.map(c => `.${c}`).join(', ')).forEach(el => el.classList.remove(...MARKS));
   document.querySelectorAll('[data-blm-i-pending]').forEach(el => { delete el.dataset.blmIPending; });
+  hidePreview();
   clearRing();
-  document.querySelectorAll('.blm-i-committing, .blm-i-shake, .blm-i-flash, .blm-i-opening, .blm-i-switching, .blm-i-pressed')
-    .forEach(el => el.classList.remove('blm-i-committing', 'blm-i-shake', 'blm-i-flash', 'blm-i-opening', 'blm-i-switching', 'blm-i-pressed'));
+  document.querySelectorAll('.blm-i-committing, .blm-i-shake, .blm-i-flash')
+    .forEach(el => el.classList.remove('blm-i-committing', 'blm-i-shake', 'blm-i-flash'));
   untagThumbs();
   untagBreadcrumb();
   untagWikiActions();
@@ -701,7 +718,7 @@ function openLightbox(items, index, opener) {
 //   · saved  → OpenProject re-renders the field; it glows once (.blm-i-flash);
 //   · failed → the editor comes back as it was, with a short shake.
 // A list row opens its story with the row chosen and the old panel dimmed first
-// (.blm-i-opening / .blm-i-switching), and anything pressable dips on pointerdown.
+// ([data-blm-i-opening] / [data-blm-i-switching]; attributes, because a class write costs a full-page style recalc), and anything pressable dips on pointerdown.
 const EDIT_FIELD = '.inline-edit--active-field';
 const SAVE_MSG = 'blm-progress-hook';
 const noAnim = () => document.documentElement.classList.contains('blm-no-anim');
@@ -805,14 +822,14 @@ const PRESSABLE = [
   '.work-package-table tr.wp-table--row', '#rb li.story', '#rb .backlog > .header .toggler',
 ].join(', ');
 let pressed = null;
-const release = () => { pressed?.classList.remove('blm-i-pressed'); pressed = null; };
+const release = () => { pressed?.removeAttribute('data-blm-i-pressed'); pressed = null; };
 document.addEventListener('pointerdown', (e) => {
   if (!enabled || e.button !== 0) return;
   const el = e.target.closest?.(PRESSABLE);
   if (!el || el.matches(':disabled, [aria-disabled="true"]')) return;
   release();
   pressed = el;
-  el.classList.add('blm-i-pressed');
+  el.setAttribute('data-blm-i-pressed', '');
 }, { capture: true, passive: true });
 for (const type of ['pointerup', 'pointercancel', 'dragstart']) {
   document.addEventListener(type, () => setTimeout(release, 90), { capture: true, passive: true });
@@ -830,8 +847,9 @@ document.addEventListener('click', (e) => {
   const row = e.target.closest?.('.work-package-table tr.wp-table--row');
   if (!row || e.target.closest('a, button, input, select, textarea, label, .inline-edit--display-field, .inline-edit--active-field, .wp-table--context-menu-td, .wp-table--cell-td.__internal-sorthandle')) return;
   if (row.classList.contains('-checked')) return;   // already open
-  row.classList.add('blm-i-opening');
-  document.querySelector('.work-packages--details')?.classList.add('blm-i-switching');
+  row.setAttribute('data-blm-i-opening', '');
+  document.querySelector('.work-packages--details')?.setAttribute('data-blm-i-switching', '');
+  showPreview(row.dataset.workPackageId);
   if (noAnim()) return;   // feedback only, no held click
   e.preventDefault();
   e.stopImmediatePropagation();
@@ -851,18 +869,115 @@ document.addEventListener('click', (e) => {
   requestAnimationFrame(() => setTimeout(go, 0));
   setTimeout(go, 100);   // never hold the click longer, even when no frames are drawn
   setTimeout(() => {
-    row.classList.remove('blm-i-opening');
-    document.querySelector('.work-packages--details.blm-i-switching')?.classList.remove('blm-i-switching');
+    row.removeAttribute('data-blm-i-opening');
+    document.querySelector('.work-packages--details[data-blm-i-switching]')?.removeAttribute('data-blm-i-switching');
   }, 3000);   // safety net; the story change in syncOpening() clears it sooner
 }, true);
+
+// Preview while the story panel builds: OpenProject's Angular takes ~1 s to draw a
+// story and nothing is visible meanwhile. The row's story is fetched on hover (small
+// request, cached), and a plain read-only card is drawn over the panel the moment
+// the row is clicked. It goes away when the real panel shows that story.
+const previewCache = new Map();   // id -> Promise<api json | null>
+let hoverTimer = 0, hoverId = null;
+let preview = null, previewKill = 0;
+
+function fetchStory(id) {
+  if (!previewCache.has(id)) {
+    if (previewCache.size > 60) previewCache.delete(previewCache.keys().next().value);
+    previewCache.set(id, fetch(`/api/v3/work_packages/${id}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(r => (r.ok ? r.json() : null)).catch(() => null)
+      .then(j => { if (!j) previewCache.delete(id); return j; }));
+  }
+  return previewCache.get(id);
+}
+const rowId = (el) => el?.closest?.('.work-package-table tr.wp-table--row')?.dataset.workPackageId ?? null;
+document.addEventListener('pointerover', (e) => {
+  if (!enabled) return;
+  const id = rowId(e.target);
+  if (id === hoverId) return;
+  hoverId = id;
+  clearTimeout(hoverTimer);
+  if (id) hoverTimer = setTimeout(() => fetchStory(id), 120);
+}, { capture: true, passive: true });
+
+// The description arrives as server-made HTML; scripts, frames and handlers are dropped anyway.
+function safeHtml(html) {
+  const doc = new DOMParser().parseFromString(html || '', 'text/html');
+  doc.querySelectorAll('script, style, iframe, object, embed, link, meta, form').forEach(n => n.remove());
+  for (const n of doc.body.querySelectorAll('*')) {
+    for (const a of [...n.attributes]) {
+      if (/^on/i.test(a.name) || (/^(href|src)$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) n.removeAttribute(a.name);
+    }
+  }
+  return doc.body;
+}
+
+function hidePreview() {
+  clearTimeout(previewKill);
+  preview?.remove();
+  preview = null;
+}
+
+function showPreview(id) {
+  const panel = document.querySelector('.work-packages--details');
+  if (!panel) return;   // no panel open yet: nothing to cover
+  fetchStory(id).then((wp) => {
+    if (!wp || !enabled || !panel.isConnected) return;
+    // the click moved on to another row meanwhile
+    if (!location.pathname.includes(`/${id}`) && document.querySelector('[data-blm-i-opening]')?.dataset.workPackageId !== id) return;
+    hidePreview();
+    const card = document.createElement('div');
+    card.className = 'blm-i-preview';
+    card.dataset.blmIPreviewId = id;
+    card.dataset.blmIPreviewSubject = wp.subject ?? '';
+    const head = document.createElement('div');
+    head.className = 'blm-i-pv-head';
+    for (const [cls, text] of [['type', wp._links?.type?.title], ['status', wp._links?.status?.title]]) {
+      if (!text) continue;
+      const chip = document.createElement('span');
+      chip.className = `blm-i-pv-chip ${cls}`;
+      chip.textContent = text;
+      head.append(chip);
+    }
+    const title = document.createElement('h2');
+    title.className = 'blm-i-pv-title';
+    title.textContent = wp.subject ?? '';
+    const meta = document.createElement('div');
+    meta.className = 'blm-i-pv-meta';
+    meta.textContent = [`#${id}`, wp._links?.assignee?.title].filter(Boolean).join(' · ');
+    const desc = document.createElement('div');
+    desc.className = 'blm-i-pv-desc';
+    desc.append(...safeHtml(wp.description?.html).childNodes);
+    card.append(head, title, meta, desc);
+    panel.append(card);
+    panel.removeAttribute('data-blm-i-switching');   // the card is the feedback now; the panel's own dim would fade it too
+    preview = card;
+    previewKill = setTimeout(hidePreview, 6000);   // never stuck if the panel never settles
+  });
+}
+
+// Real panel is ready once it shows this story's subject and its field groups.
+function syncPreview() {
+  if (!preview) return;
+  const subject = document.querySelector('.work-packages--details .inline-edit--display-field.subject')?.textContent.trim();
+  if (subject && subject === preview.dataset.blmIPreviewSubject.trim()
+      && document.querySelector('.work-packages--details .attributes-group')) {
+    preview.classList.add('blm-i-pv-out');
+    const old = preview;
+    preview = null;
+    clearTimeout(previewKill);
+    setTimeout(() => old.remove(), 160);
+  }
+}
 
 // The new story is in: the dimmed panel brightens back and the row loses its flash.
 function syncOpening() {
   const storyId = location.pathname.match(/work_packages\/(?:details\/)?(\d+)/)?.[1] ?? null;
   if (storyId === lastStoryId) return;
   lastStoryId = storyId;
-  document.querySelectorAll('.blm-i-opening').forEach(r => r.classList.remove('blm-i-opening'));
-  document.querySelector('.work-packages--details.blm-i-switching')?.classList.remove('blm-i-switching');
+  document.querySelectorAll('[data-blm-i-opening]').forEach(r => r.removeAttribute('data-blm-i-opening'));
+  document.querySelector('.work-packages--details[data-blm-i-switching]')?.removeAttribute('data-blm-i-switching');
 }
 
 // Angular re-renders rows on scroll, grouping and query switch: re-tag once per
@@ -917,6 +1032,18 @@ function outermost(nodes) {
   return out;
 }
 
+// Column cells carry their id as a class (td.author); the header cells do not, so
+// tag each th from its sort link and let one CSS rule hide both.
+function tagCols() {
+  for (const [key, sel] of Object.entries(TB_SEL)) {
+    const li = document.querySelector(`.toolbar-items ${sel}`)?.closest('.toolbar-items > li');
+    if (li && li.getAttribute('data-blm-tb') !== key) li.setAttribute('data-blm-tb', key);
+  }
+  for (const th of document.querySelectorAll('.work-package-table thead th:not([data-blm-col])')) {
+    const id = th.querySelector('a[id]')?.id;
+    if (id) th.setAttribute('data-blm-col', id);
+  }
+}
 function schedule() {
   if (frame) return;
   frame = requestAnimationFrame(() => {
@@ -930,9 +1057,11 @@ function schedule() {
     if (onWikiPage()) { tagAttachmentToggles(); tagThumbs(); tagWikiActions(); }
     if (!(onWorkPackagePage() || onBacklogsPage() || onNotificationsPage())) return;
     tagPage();
+    tagCols();
     sortFavorites();
     for (const root of roots) tagIn(root);
     syncOpening();
+    syncPreview();
   });
 }
 function observe() {
@@ -952,6 +1081,23 @@ else document.addEventListener('DOMContentLoaded', observe, { once: true });
 // every element, and a full pass walks the whole table while OpenProject is busy
 // building the story panel. The panel itself is tagged from its mutations.
 let appliedKey = null;
+// One <style> for everything the user chose to hide. The split-view columns hang off
+// html[data-blm-i-split]; the toolbar buttons and row buttons hide always.
+function applyCols() {
+  let st = document.getElementById('blm-i-cols');
+  const rules = [];
+  if (hideCols.length) rules.push(hideCols.map(c => `html[data-blm-i-split] .work-package-table :is(td.${c}, th[data-blm-col="${c}"])`).join(','));
+  if (hideTb.length) rules.push(hideTb.map(k => `.toolbar-items > li[data-blm-tb="${k}"]`).join(','));
+  if (hideActs) rules.push('.work-package-table td.__internal-contextMenu > *');
+  const css = enabled && rules.length ? rules.map(r => r + '{display:none !important}').join('\n') : '';
+  if (!css) { st?.remove(); return; }
+  if (!st) {
+    st = document.createElement('style');
+    st.id = 'blm-i-cols';
+    (document.head ?? document.documentElement).append(st);
+  }
+  if (st.textContent !== css) st.textContent = css;
+}
 function apply() {
   const root = document.documentElement;
   const want = {
@@ -972,6 +1118,11 @@ function apply() {
   // own attribute: jira-skin.js deletes data-blm-theme when it switches off
   if (enabled) { if (root.dataset.blmIosTheme !== theme) root.dataset.blmIosTheme = theme; }
   else if ('blmIosTheme' in root.dataset) delete root.dataset.blmIosTheme;
+  // Split view open = a work package URL under /details/. An attribute, not a class:
+  // toggling it restyles nothing but the hidden columns.
+  const split = enabled && onWorkPackagePage() && /\/details\//.test(location.pathname);
+  if (root.hasAttribute('data-blm-i-split') !== split) root.toggleAttribute('data-blm-i-split', split);
+  applyCols();
   const key = JSON.stringify(want);
   if (key === appliedKey) return;
   appliedKey = key;
@@ -1046,7 +1197,13 @@ document.addEventListener('mousedown', (e) => {
 }, true);
 
 apply();   // document_start: right theme before first paint
-chrome.storage.local.get([CFG_IOS, CFG_THEME, CFG_COMPACT, PINNED_KEY]).then(s => {
+chrome.storage.local.get([CFG_IOS, CFG_THEME, CFG_COMPACT, CFG_HIDE, CFG_HIDE_TB, CFG_HIDE_ACTS, PINNED_KEY]).then(s => {
+  hideCols = toCols(s[CFG_HIDE] ?? DEFAULT_HIDE);
+  cache(CFG_HIDE, hideCols.join(','));
+  hideTb = toCols(s[CFG_HIDE_TB]).filter(k => k in TB_SEL);
+  hideActs = s[CFG_HIDE_ACTS] ?? false;
+  cache(CFG_HIDE_TB, hideTb.join(','));
+  cache(CFG_HIDE_ACTS, hideActs ? '1' : '0');
   pinnedHrefs = Array.isArray(s[PINNED_KEY]) ? s[PINNED_KEY].map(p => p.href) : [];
   enabled = s[CFG_IOS] ?? false;
   theme = s[CFG_THEME] === 'light' ? 'light' : 'dark';
@@ -1069,6 +1226,18 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (CFG_COMPACT in changes) {
     compact = changes[CFG_COMPACT].newValue ?? false;
     cache(CFG_COMPACT, compact ? '1' : '0');
+  }
+  if (CFG_HIDE in changes) {
+    hideCols = toCols(changes[CFG_HIDE].newValue ?? DEFAULT_HIDE);
+    cache(CFG_HIDE, hideCols.join(','));
+  }
+  if (CFG_HIDE_TB in changes) {
+    hideTb = toCols(changes[CFG_HIDE_TB].newValue).filter(k => k in TB_SEL);
+    cache(CFG_HIDE_TB, hideTb.join(','));
+  }
+  if (CFG_HIDE_ACTS in changes) {
+    hideActs = changes[CFG_HIDE_ACTS].newValue ?? false;
+    cache(CFG_HIDE_ACTS, hideActs ? '1' : '0');
   }
   if (PINNED_KEY in changes) {
     const list = changes[PINNED_KEY].newValue;

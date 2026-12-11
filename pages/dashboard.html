@@ -40,6 +40,8 @@
     .group-title { font-size: var(--text-lg); font-weight: 600; letter-spacing: -0.01em; margin-bottom: var(--space-2xs); }
     .group-lede { color: var(--muted); font-size: var(--text-sm); margin-bottom: var(--space-sm); }
 
+    .subgroup-title { font-size: var(--text-sm); font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: .04em; margin: var(--space-lg) 0 var(--space-xs); }
+    .group-title + .subgroup-title { margin-top: var(--space-sm); }
     .features {
       list-style: none; border: 1px solid var(--border); border-radius: var(--radius-lg);
       background: var(--surface); overflow: hidden;
@@ -74,6 +76,8 @@
     .feature.off .meta .status { color: var(--muted); }
     .feature.off a.go { display: none; }
     /* Settings of a feature, under its scope line */
+    .feature .control.cols { flex-wrap: wrap; justify-content: flex-start; gap: 6px 14px; }
+    .cols label { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--text); }
     .feature .cfg {
       grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-xs) var(--space-sm);
       margin-top: var(--space-xs); font-size: var(--text-sm);
@@ -239,6 +243,7 @@
 
     <section class="group group-look" aria-labelledby="g-look">
       <h2 class="group-title" id="g-look">Appearance</h2>
+      <h3 class="subgroup-title">Look</h3>
       <ul class="features">
         <li class="feature">
           <span class="name" id="theme-label">Theme</span>
@@ -273,6 +278,9 @@
           <div class="control"><input type="checkbox" class="switch" id="f-ios-compact" /></div>
           <div class="meta"><span class="scope">iOS style</span></div>
         </li>
+      </ul>
+      <h3 class="subgroup-title">Work-package list</h3>
+      <ul class="features">
         <li class="feature" data-key="__blm_icon_only" data-default="false">
           <label class="name" for="f-iconly">Type and priority as icons</label>
           <p class="desc">In the work-package list, Type and Priority show only their icon instead of the icon and its name. Hover a cell to see the name.</p>
@@ -285,17 +293,58 @@
           <div class="control"><input type="checkbox" class="switch" id="f-labeltags" /></div>
           <div class="meta"><span class="scope">Work packages · Jira style and iOS</span></div>
         </li>
-        <li class="feature" data-key="__blm_jira_animation" data-default="true">
-          <label class="name" for="f-anim">Animations</label>
-          <p class="desc">Slide, fade and hover transitions on OpenProject pages. Turn off if dragging or scrolling feels slow; animations are always paused while you drag.</p>
-          <div class="control"><input type="checkbox" class="switch" id="f-anim" /></div>
-          <div class="meta"><span class="scope">Skin · welcome · activity filter</span></div>
-        </li>
         <li class="feature" data-key="__blm_quote" data-default="true">
           <label class="name" for="f-quote">Quote of the day</label>
           <p class="desc">Shows a random motivational quote in the bottom bar of the work-package list, a new one each time you open the list. Long quotes are shortened to two lines.</p>
           <div class="control"><input type="checkbox" class="switch" id="f-quote" /></div>
           <div class="meta"><span class="scope">Work-package list</span></div>
+        </li>
+        <li class="feature" id="ios-cols">
+          <span class="name">Hide columns in split view</span>
+          <p class="desc">While a work package is open beside the list, tick the columns to hide. Fewer cells makes every click and hover lighter. They return when you close the panel.</p>
+          <div class="control cols">
+            <label><input type="checkbox" data-col="id" /> ID</label>
+            <label><input type="checkbox" data-col="type" /> Type</label>
+            <label><input type="checkbox" data-col="priority" /> Priority</label>
+            <label><input type="checkbox" data-col="author" /> Author</label>
+            <label><input type="checkbox" data-col="assignee" /> Assignee</label>
+            <label><input type="checkbox" data-col="updatedAt" /> Updated on</label>
+            <label><input type="checkbox" data-col="version" /> Version</label>
+          </div>
+          <div class="meta"><span class="scope">Work-package list · iOS style</span></div>
+        </li>
+        <li class="feature" id="ios-tb">
+          <span class="name">Hide toolbar buttons</span>
+          <p class="desc">Tick the buttons above the work-package list to hide. Create, Include projects, Filter and the ⋯ menu always stay.</p>
+          <div class="control cols">
+            <label><input type="checkbox" data-tb="burndown" /> Burndown</label>
+            <label><input type="checkbox" data-tb="view" /> Card / table switch</label>
+            <label><input type="checkbox" data-tb="details" /> Details view</label>
+            <label><input type="checkbox" data-tb="timeline" /> Gantt</label>
+            <label><input type="checkbox" data-tb="zen" /> Zen mode</label>
+          </div>
+          <div class="meta"><span class="scope">Work-package list · iOS style</span></div>
+        </li>
+        <li class="feature" data-key="__blm_ios_hide_rowacts" data-default="false">
+          <label class="name" for="f-rowacts">Hide row buttons</label>
+          <p class="desc">Removes the ⓘ and ⋯ buttons at the end of every row. Click a row to open it, or right-click it for the same menu as ⋯.</p>
+          <div class="control"><input type="checkbox" class="switch" id="f-rowacts" /></div>
+          <div class="meta"><span class="scope">Work-package list · iOS style</span></div>
+        </li>
+      </ul>
+      <h3 class="subgroup-title">Speed</h3>
+      <ul class="features">
+        <li class="feature" data-key="__blm_ios_smooth_hover" data-default="true">
+          <label class="name" for="f-smooth">Smooth hover</label>
+          <p class="desc">Ignores idle mouse movement over the work-package list, which OpenProject answers with a 50–300 ms page refresh on every move. Hover colours, clicks, drags and resizing are unaffected. Turn off if something stops reacting to the pointer.</p>
+          <div class="control"><input type="checkbox" class="switch" id="f-smooth" /></div>
+          <div class="meta"><span class="scope">Work-package list · all styles</span></div>
+        </li>
+        <li class="feature" data-key="__blm_jira_animation" data-default="true">
+          <label class="name" for="f-anim">Animations</label>
+          <p class="desc">Slide, fade and hover transitions on OpenProject pages. Turn off if dragging or scrolling feels slow; animations are always paused while you drag.</p>
+          <div class="control"><input type="checkbox" class="switch" id="f-anim" /></div>
+          <div class="meta"><span class="scope">Skin · welcome · activity filter</span></div>
         </li>
       </ul>
     </section>

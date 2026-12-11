@@ -87,6 +87,9 @@ html.blm-ios-wp .work-packages-full-view--split-right { border: 0 !important; }
    its size), so only recolour it: always faintly visible, accent on hover. */
 html.blm-ios-wp .work-packages--resizer { opacity: .45; color: var(--g-text3) !important; transition: opacity .14s ease-out, color .14s ease-out; }
 html.blm-ios-wp .work-packages--resizer:is(:hover, :active) { opacity: 1; color: var(--g-accent) !important; }
+/* The Gantt timeline has a grip of its own, drawn even while the timeline is hidden:
+   it then sat 10px beside the split-view grip as a second handle. */
+html.blm-ios-wp .work-packages--tabletimeline--timeline--resizer:has(+ .work-packages-tabletimeline--timeline-side[style*="display: none"]) { display: none !important; }
 
 /* Scrollbars: slim, see base.css. */
 
@@ -1514,12 +1517,12 @@ html.blm-ios-wp .blm-i-status[data-blm-i-pending]::before { content: attr(data-b
 
 /* Opening a story: the clicked row shows as chosen and the open panel dims for
    the moment OpenProject spends building the new one. The dim is the panel's own
-   opacity: a rule on the panel alone restyles one element when .blm-i-switching
+   opacity: a rule on the panel alone restyles one element when [data-blm-i-switching]
    comes and goes, where a rule on its children (`> :not(…)`) made Chrome restyle
    the whole panel subtree twice per click, on the frame meant to show feedback. */
-html.blm-ios-wp .work-package-table tbody tr.wp-table--row.blm-i-opening.blm-i-opening > td { --blm-i-cell: color-mix(in srgb, var(--g-accent) 14%, var(--g-card)); }
+html.blm-ios-wp .work-package-table tbody tr.wp-table--row[data-blm-i-opening][data-blm-i-opening] > td { --blm-i-cell: color-mix(in srgb, var(--g-accent) 14%, var(--g-card)); }
 html.blm-ios-wp .work-packages--details { transition: opacity 200ms ease-out; }
-html.blm-ios-wp .work-packages--details.blm-i-switching { opacity: .55; transition-duration: 120ms; }
+html.blm-ios-wp .work-packages--details[data-blm-i-switching] { opacity: .55; transition-duration: 120ms; }
 @media (prefers-reduced-motion: reduce) {
   html.blm-ios-wp .work-packages--details { transition: none !important; }
 }
@@ -1565,3 +1568,22 @@ html.blm-ios-wp .blm-i-crumbs > * + *::before { content: "›"; margin-right: 6p
 html.blm-ios-wp .blm-i-crumb-id { font-variant-numeric: tabular-nums; }
 html.blm-ios-wp .work-packages--show-view wp-breadcrumb-parent { display: none !important; }
 html.blm-ios-wp .work-packages--show-view wp-breadcrumb { padding: 4px 0 !important; }
+
+/* Preview card drawn over the story panel while OpenProject builds the real one (ios.js, showPreview) */
+html.blm-ios-wp .work-packages--details > .blm-i-preview {
+  position: absolute; inset: 0; z-index: 5; overflow: auto; box-sizing: border-box;
+  padding: 24px 28px; background: var(--g-grouped-solid); font-family: var(--g-font); color: var(--g-text);
+  animation: blm-i-pv-in .12s ease-out; transition: opacity .15s ease-out;
+}
+html.blm-ios-wp .blm-i-preview.blm-i-pv-out { opacity: 0; pointer-events: none; }
+html.blm-ios-wp .blm-i-pv-head { display: flex; gap: 8px; margin-bottom: 12px; }
+html.blm-ios-wp .blm-i-pv-chip { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--g-fill); color: var(--g-text2); }
+html.blm-ios-wp .blm-i-pv-title { margin: 0 0 6px; font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; }
+html.blm-ios-wp .blm-i-pv-meta { margin-bottom: 18px; font-size: 13px; color: var(--g-text3); }
+html.blm-ios-wp .blm-i-pv-desc { padding: 16px; border-radius: var(--g-radius-card); background: var(--g-card); font-size: 15px; line-height: 1.5; color: var(--g-text2); overflow-wrap: anywhere; }
+html.blm-ios-wp .blm-i-pv-desc:empty { display: none; }
+html.blm-ios-wp .blm-i-pv-desc :is(h1, h2, h3, h4) { color: var(--g-text); margin: 14px 0 6px; }
+html.blm-ios-wp .blm-i-pv-desc :is(img, table) { max-width: 100%; }
+html.blm-ios-wp .blm-i-pv-desc :is(td, th) { border: 1px solid var(--g-fill); padding: 4px 8px; }
+@keyframes blm-i-pv-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { html.blm-ios-wp .work-packages--details > .blm-i-preview { animation: none; transition: none; } }

@@ -158,7 +158,27 @@ async function initSkin() {
   select.addEventListener('change', () => { show(); setSkin(select.value); });
 }
 
+// iOS list tuning: checkbox sets of columns and toolbar buttons to hide. Defaults live
+// in content/ios/ios.js; keep the two in step.
+async function initIosList() {
+  const groups = [   // checkbox sets: [container, data attribute, storage key, default ticked]
+    ['#ios-cols', 'col', '__blm_ios_split_hide', ['author', 'updatedAt', 'version']],
+    ['#ios-tb', 'tb', '__blm_ios_hide_tb', []],
+  ];
+  const s = await chrome.storage.local.get(groups.map(g => g[2]));
+  for (const [sel, attr, key, def] of groups) {
+    const boxes = [...document.querySelectorAll(`${sel} input[data-${attr}]`)];
+    const ticked = new Set(Array.isArray(s[key]) ? s[key] : def);
+    for (const b of boxes) {
+      b.checked = ticked.has(b.dataset[attr]);
+      b.addEventListener('change', () =>
+        chrome.storage.local.set({ [key]: boxes.filter(x => x.checked).map(x => x.dataset[attr]) }));
+    }
+  }
+}
+
 async function init() {
+  initIosList();
   initLab();
   initFixedVersion();
   initClaudeBridge();
