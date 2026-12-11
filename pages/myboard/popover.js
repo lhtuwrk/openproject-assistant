@@ -5,7 +5,7 @@ import { friendly } from './actions.js';
 import { esc, isStory, sprintOf } from './core.js';
 
 // ─── popover (menus and the day's log form) ────────────────────────────────────
-export let popEl = null, popOff = null;
+let popEl = null, popOff = null;
 export function closePop() { popEl?.remove(); popEl = null; popOff?.(); popOff = null; }
 export function openPop(anchor, html) {
   closePop();
@@ -13,8 +13,9 @@ export function openPop(anchor, html) {
   el.className = 'pop'; el.innerHTML = html;
   document.body.append(el);
   const a = anchor.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
-  el.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, a.left))}px`;
-  el.style.top = `${a.bottom + h + 8 > innerHeight && a.top > h ? a.top - h - 4 : a.bottom + 4}px`;
+  // Absolute in the page, so it scrolls with what it points at instead of floating over other rows.
+  el.style.left = `${scrollX + Math.max(8, Math.min(innerWidth - w - 8, a.left))}px`;
+  el.style.top = `${scrollY + (a.bottom + h + 8 > innerHeight && a.top > h ? a.top - h - 4 : a.bottom + 4)}px`;
   const away = e => { if (!el.contains(e.target)) closePop(); };
   const esc2 = e => { if (e.key === 'Escape') { closePop(); e.stopPropagation(); } };
   setTimeout(() => document.addEventListener('mousedown', away), 0);

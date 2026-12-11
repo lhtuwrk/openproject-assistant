@@ -1,5 +1,6 @@
 // render.js — Draws the board (list or board), the day bar, the right-hand details panel and keeps the selection in sync.
 
+import { calendarHtml } from './calendar.js';
 import { DAILY_TARGET, sprintHours, todayStr } from '../../shared/me.js';
 import { $, BACKLOG_URL, CHIP_HOURS, COLS, CURRENT, buildGroups, colOf, currentSprintInfo, currentSprintName, daysBetween, esc, findRow, fmtH, isResolved, prioRank, sprintEnd, sprintOf, state, teamOfVersion, visibleGroups } from './core.js';
 
@@ -21,17 +22,14 @@ const actions = r => `<span class="acts">${r.deletable ? '<button type="button" 
 const addRow = head => (state.adding === head.id
   ? `<div class="addrow"><input class="ctrl" id="add-title" placeholder="New task title" value="${esc(state.addText)}" aria-label="New task title" /><button type="button" class="ctrl primary" data-act="add-ok">Add</button><button type="button" class="ctrl" data-act="add-no">Cancel</button></div>`
   : '<button type="button" class="addbtn" data-act="add" title="Add a task to this story">+ Add task</button>');
-const DAY_LETTER = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 function renderTracker() {
   const t = state.tracker, box = $('tracker');
   box.hidden = !t;
   if (!t) return;
   const missing = t.missing ? ` · <span style="color:var(--red)">${t.missing} day${t.missing > 1 ? 's' : ''} missing</span>` : '';
   box.innerHTML = `
-    <div class="tk">Sprint time log · ${esc(t.name)}<br><b>${fmtH(t.logged)}</b> / ${fmtH(t.expected)} h so far${missing}<small>${t.weekdays.length * DAILY_TARGET} h target for the sprint</small></div>
-    <div class="days">${t.weekdays.map(d => `
-      <button type="button" class="day ${d.state}${d.today ? ' today' : ''}" data-date="${d.date}" ${d.state === 'future' ? 'disabled' : ''} title="${d.date}: ${fmtH(d.hours)} h. Click to log time on this day."><span>${DAY_LETTER[new Date(d.date + 'T12:00:00Z').getUTCDay()]} ${d.date.slice(8)}</span><b>${d.state === 'future' ? '·' : fmtH(d.hours)}</b></button>`).join('')}
-    </div>`;
+    <div class="tk">Sprint time log · ${esc(t.name)} <b>${fmtH(t.logged)}</b> / ${fmtH(t.expected)} h so far${missing}<small>${t.weekdays.length * DAILY_TARGET} h target for the sprint</small></div>
+    ${calendarHtml(t, DAILY_TARGET)}`;
 }
 
 export async function loadTracker() {

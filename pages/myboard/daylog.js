@@ -4,9 +4,10 @@ import { searchOpenWorkPackages } from '../../shared/api.js';
 import { todayStr } from '../../shared/me.js';
 import { friendly, logTime, parseHours, toast } from './actions.js';
 import { $, CHIP_HOURS, buildGroups, esc, findRow, fmtH, isClosed, isStory, state, visibleGroups } from './core.js';
-import { closePop, openPop, popEl } from './popover.js';
+import { closePop, openPop } from './popover.js';
 import { loadTracker, render } from './render.js';
 
+/** Popover under a day's column to log time on one or more stories or bugs. */
 export function openDayLog(anchor, date) {
   // What the board shows, and nothing fetched: the stories and bugs of the groups on screen.
   const cand = visibleGroups(buildGroups()).map(g => g.head).filter(h => h && !isClosed(h));
@@ -51,13 +52,12 @@ export function openDayLog(anchor, date) {
     paint();
     const mine = ++searchSeq;
     timer = setTimeout(async () => {
-      try { const rows = (await searchOpenWorkPackages(q)).filter(r => isStory(r) && !isClosed(r)); if (mine === searchSeq && popEl === el) { found = rows; paint(); } }
-      catch { if (mine === searchSeq && popEl === el) el.querySelector('.plist').innerHTML = '<div class="hint">Search failed. Try again.</div>'; }
+      try { const rows = (await searchOpenWorkPackages(q)).filter(r => isStory(r) && !isClosed(r)); if (mine === searchSeq && el.isConnected) { found = rows; paint(); } }
+      catch { if (mine === searchSeq && el.isConnected) el.querySelector('.plist').innerHTML = '<div class="hint">Search failed. Try again.</div>'; }
     }, 350);
   };
   paint();
   el.querySelector('.psearch').addEventListener('input', () => { paint(); search(); });
-  el.querySelector('.psearch').focus();
   el.addEventListener('click', async e => {
     const pi = e.target.closest('.pi');
     if (pi) {
@@ -86,7 +86,11 @@ export function openDayLog(anchor, date) {
         catch (err) { failed.push(`#${x.id}: ${friendly(err)}`); }
       }
       e.target.disabled = false;
-      if (done) { toast(`Logged ${fmtH(sum)} h on ${done} item${done > 1 ? 's' : ''}${date === todayStr() ? '' : ` for ${date}`}`); render(); loadTracker(); }
+      if (done) {
+        toast(`Logged ${fmtH(sum)} h on ${done} item${done > 1 ? 's' : ''}${date === todayStr() ? '' : ` for ${date}`}`);
+        render();
+        loadTracker();
+      }
       if (failed.length) { toast(`Could not log ${failed.join('; ')}`, true); paint(); paintPicked(); }
       else closePop();
     }
