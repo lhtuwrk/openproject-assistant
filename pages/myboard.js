@@ -5,7 +5,7 @@
 
 import {
   fetchMyBoardWorkPackages, fetchChildrenOf, fetchWorkPackagesByIds, fetchStatuses, fetchAllowedStatuses, patchWorkPackage,
-  fetchChildWorkPackages, fetchAvailableAssignees, createWorkPackage, deleteWorkPackage, fetchTaskTypeHref, fetchMyUserId, boardRow, fetchTimeEntryForm, createTimeEntry, sprintCalendar,
+  fetchChildWorkPackages, fetchAvailableAssignees, fetchEditForm, createWorkPackage, deleteWorkPackage, fetchTaskTypeHref, fetchMyUserId, boardRow, fetchTimeEntryForm, createTimeEntry, sprintCalendar,
 } from '../shared/api.js';
 import { todayStr, DAILY_TARGET, sprintHours } from '../shared/me.js';
 import { requireHost } from '../shared/config.js';
@@ -35,7 +35,7 @@ const dayNum = s => { const [y, m, d] = s.split('-').map(Number); return Date.UT
 const daysBetween = (a, b) => Math.round(dayNum(b) - dayNum(a));
 
 const state = {
-  loaded: false, view: 'list', fold: new Set(), dragGid: '', rows: [], kids: [], byId: new Map(), parents: new Map(), closed: new Map(), cfg: {}, panelFor: null, seq: 0,
+  pending: new Set(), loaded: false, view: 'list', fold: new Set(), dragGid: '', rows: [], kids: [], byId: new Map(), parents: new Map(), closed: new Map(), cfg: {}, panelFor: null, seq: 0,
   todayHours: 0, tracker: null, adding: null, addText: '', recent: [], selected: null, search: '', project: '', sprint: '', dragging: null, dirty: false,
 };
 
@@ -64,7 +64,7 @@ function sprintEnd(today) {
   return sprintCalendar(today, { past: 0, future: 0 })[0].endDate;
 }
 
-const colOf = r => (isResolved(r) ? 'done' : /progress/i.test(r.status) ? 'doing' : 'todo');
+const colOf = r => (isResolved(r) ? 'done' : /progress|processing/i.test(r.status) ? 'doing' : 'todo');
 
 const CURRENT = '__current';
 const currentSprintInfo = () => sprintCalendar(todayStr(), { past: 0, future: 0 })[0];
@@ -132,14 +132,19 @@ function badges(r, today, inColumn = false) {
   if (!inColumn) {
     if (isResolved(r)) out.push('<span class="bdg ok">Resolved</span>');
     else if (r.status) out.push(`<span class="bdg">${esc(r.status)}</span>`);
-  } else if (r.status && !/^(new|resolved)/i.test(r.status) && !/progress/i.test(r.status)) out.push(`<span class="bdg">${esc(r.status)}</span>`);
+  } else if (inColumn !== 'list' && r.status && !/^(new|resolved)/i.test(r.status) && !/progress/i.test(r.status)) out.push(`<span class="bdg">${esc(r.status)}</span>`);
   if (prioRank(r.priority) <= 1) out.push(`<span class="bdg ${prioRank(r.priority) === 0 ? 'late' : 'soon'}">${esc(r.priority)}</span>`);
   if (r.spent != null && (r.spent > 0 || r.estimate > 0)) out.push(`<span class="bdg">${fmtH(r.spent)}${r.estimate ? ` / ${fmtH(r.estimate)}` : ''} h</span>`);
   return out.join('');
 }
 
 /** Hover buttons on a row: mark done, delete. */
-const actions = r => `<span class="acts">${isResolved(r) ? '' : '<button type="button" class="ab" data-act="done" title="Move to done" aria-label="Move to done">✓</button><button type="button" class="ab" data-act="reject" title="Reject" aria-label="Reject">⊘</button>'}${r.deletable ? '<button type="button" class="ab del" data-act="del" title="Delete" aria-label="Delete">✕</button>' : ''}</span>`;
+/** Hover buttons, the same on a task, story and bug: start, done, reject, back to New, delete. */
+const actions = r => {
+  const c = colOf(r), open = !isResolved(r);
+  const b = (act, glyph, title, cls = '') => `<button type="button" class="ab${cls}" data-act="${act}" title="${title}" aria-label="${title}">${glyph}</button>`;
+  return `<span class="acts">${c === 'todo' ? b('start', '▶', 'Start (in progress)') : ''}${open ? b('done', '✓', 'Move to done') + b('reject', '⊘', 'Reject') : ''}${c !== 'todo' ? b('reset', '↺', 'Back to New') : ''}${r.deletable ? b('del', '✕', 'Delete', ' del') : ''}</span>`;
+};
 const addRow = head => (state.adding === head.id
   ? `<div class="addrow"><input class="ctrl" id="add-title" placeholder="New task title" value="${esc(state.addText)}" aria-label="New task title" /><button type="button" class="ctrl primary" data-act="add-ok">Add</button><button type="button" class="ctrl" data-act="add-no">Cancel</button></div>`
   : '<button type="button" class="addbtn" data-act="add" title="Add a task to this story">+ Add task</button>');
@@ -208,23 +213,24 @@ function render() {
   const taskCard = (g, t) => `
           <div class="tk${state.selected === t.id ? ' sel' : ''}${g.mineIds.has(t.id) ? '' : ' other'}" draggable="true" data-id="${t.id}" data-gid="${g.head?.id ?? ''}" tabindex="0">
             <div class="kt"><span class="type">${esc(t.type)}</span>${esc(t.title)}${actions(t)}</div>
-            <div class="meta"><span class="id">#${t.id}</span>${g.mineIds.has(t.id) ? '' : `<span class="bdg who">${who(t)}</span>`}${badges(t, today, true)}</div>
+            <div class="meta"><span class="id">#${t.id}</span>${g.mineIds.has(t.id) ? '' : `<span class="bdg who">${who(t)}</span>`}${badges(t, today, 'list')}${pill(t)}</div>
           </div>`;
   const header = g => (g.head ? `
         <div class="ghead card${g.own ? '' : ' ctx'}${state.selected === g.head.id ? ' sel' : ''}" data-id="${g.head.id}" tabindex="0">
-          <div class="t"><span class="type">${esc(g.head.type)}</span>${esc(g.head.title)}${g.own && !isResolved(g.head) ? actions({ ...g.head, deletable: false }) : ''}</div>
-          <div class="meta"><span class="id">#${g.head.id}</span><span>${esc(g.head.project)}</span>${g.own ? '' : `<span class="bdg who" title="Assigned to someone else; shown because your tasks are under it">${who(g.head)}</span>`}${badges(g.head, today)}</div>
+          <div class="t"><span class="type">${esc(g.head.type)}</span>${esc(g.head.title)}${actions({ ...g.head, deletable: false })}</div>
+          <div class="meta"><span class="id">#${g.head.id}</span><span>${esc(g.head.project)}</span>${g.own ? '' : `<span class="bdg who" title="Assigned to someone else; shown because your tasks are under it">${who(g.head)}</span>`}${badges(g.head, today, 'list')}${pill(g.head)}</div>
           ${addRow(g.head)}
         </div>` : '<div class="ghead card ctx"><div class="t">Tasks without a story or bug</div></div>');
 
   const counts = Object.fromEntries(COLS.map(c => [c.key, groups.reduce((n, g) => n + g.tasks.filter(t => colOf(t) === c.key).length, 0)]));
   const initials = n => (n || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
-  const circle = r => `<button type="button" class="circ ${colOf(r)}" data-act="cycle" title="${esc(r.status)}. ${colOf(r) === 'todo' ? 'Click: start' : colOf(r) === 'doing' ? 'Click: mark done' : 'Done'}. Right-click: all statuses" aria-label="Status ${esc(r.status)}, click for the next step"></button>`;
+  const circle = r => `<button type="button" class="circ ${colOf(r)}${state.pending.has(r.id) ? ' busy' : ''}" data-act="status" title="${esc(r.status)}. Click to change status" aria-label="Status ${esc(r.status)}, change"></button>`;
+  const pill = r => `<button type="button" class="stp ${colOf(r)}${state.pending.has(r.id) ? ' busy' : ''}" data-act="status" title="Change status" aria-label="Status ${esc(r.status)}, change">${esc(r.status)} <i>▾</i></button>`;
   const avatar = r => `<button type="button" class="av${r.assignee ? '' : ' none'}" data-act="assign" title="${esc(r.assignee || 'Unassigned')}: change assignee" aria-label="Change assignee">${r.assignee ? esc(initials(r.assignee)) : '+'}</button>`;
   const listRow = (g, t) => `
-        <div class="lr${state.selected === t.id ? ' sel' : ''}${g.mineIds.has(t.id) ? '' : ' other'}${colOf(t) === 'done' ? ' fin' : ''}" data-id="${t.id}" tabindex="0">
+        <div class="lr${state.pending.has(t.id) ? ' wait' : ''}${state.selected === t.id ? ' sel' : ''}${g.mineIds.has(t.id) ? '' : ' other'}${colOf(t) === 'done' ? ' fin' : ''}" data-id="${t.id}" tabindex="0">
           ${circle(t)}<span class="rid">${t.id}</span><span class="rt">${esc(t.title)}</span>
-          <span class="rm">${badges(t, today, true)}</span>
+          <span class="rm">${badges(t, today, 'list')}</span>${pill(t)}
           ${avatar(t)}
           ${actions({ ...t, status: colOf(t) === 'done' ? 'Resolved' : t.status })}
         </div>`;
@@ -232,7 +238,7 @@ function render() {
     const done = g.tasks.filter(t => colOf(t) === 'done').length;
     const open = !g.head || !state.fold.has(g.head.id);
     const title = g.head
-      ? `${circle(g.head)}<span class="lt">${esc(g.head.title)}</span><span class="cnt">${done}/${g.tasks.length}</span><span class="lm">#${g.head.id} · ${esc(g.head.project)}</span>${avatar(g.head)}`
+      ? `${circle(g.head)}<span class="lt">${esc(g.head.title)}</span><span class="cnt">${done}/${g.tasks.length}</span><span class="lm">#${g.head.id} · ${esc(g.head.project)}</span>${pill(g.head)}${avatar(g.head)}${actions({ ...g.head, deletable: false })}`
       : '<span class="lt">Tasks without a story or bug</span>';
     return `
       <section class="lg">
@@ -389,6 +395,67 @@ async function pickMenu(anchor, load, onPick, { search = false } = {}) {
   });
 }
 
+// ─── Fixed in version (asked when a story or bug is resolved) ─────────────────
+const FIXED_FIELD = 'customField7';   // "Fixed in version", e.g. "2.47, 2.48"
+const FIXED_KEY = '__blm_fixed_version_cfg';
+const releaseList = text => [...new Set(String(text ?? '').split(',').map(x => x.trim()).filter(Boolean))];
+function sprintIndex(name) {
+  const m = /(?:^|\D)(\d{4}|\d{2})\.(\d{1,2})\.([AB])(?![A-Za-z0-9])/i.exec(String(name ?? ''));
+  if (!m || +m[2] < 1 || +m[2] > 12) return null;
+  return ((+m[1] % 100) * 12 + +m[2] - 1) * 2 + (m[3].toUpperCase() === 'B' ? 1 : 0);
+}
+/** The release a sprint ships ("2.48"), counted from the Settings anchor; '' when unknown. */
+function releaseFor(sprint, cfg) {
+  const at = sprintIndex(sprint), base = sprintIndex(cfg?.sprint);
+  const m = /^\s*(\d+)\.(\d+)\s*$/.exec(String(cfg?.version ?? ''));
+  if (at == null || base == null || !m || +m[2] + at - base < 0) return '';
+  return `${m[1]}.${String(+m[2] + at - base).padStart(m[2].length, '0')}`;
+}
+
+/** The modal that asks for the release; resolves to the text, or null when cancelled. */
+function askFixed(r, info) {
+  return new Promise(resolve => {
+    const bg = document.createElement('div');
+    bg.className = 'modal-bg';
+    bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="fx-h">
+      <b id="fx-h">Resolve #${esc(r.id)}: set ${esc(info.label)}</b>
+      <div class="hint">${info.release ? `Sprint ${esc(info.sprint)} ships ${esc(info.release)}.` : `No release is known for ${info.sprint ? `sprint ${esc(info.sprint)}` : 'this item (no sprint)'}.`} A ${esc(r.type)} needs it before it can be resolved.</div>
+      <input class="ctrl" id="fx-val" value="${esc(info.value)}" spellcheck="false" autocomplete="off" aria-label="${esc(info.label)}" />
+      <div class="hint bad" id="fx-err" hidden>Enter the release, like 2.48.</div>
+      <div class="row"><button type="button" class="ctrl primary" id="fx-ok">Resolve</button><button type="button" class="ctrl" id="fx-no">Cancel</button></div></div>`;
+    document.body.append(bg);
+    const input = bg.querySelector('#fx-val');
+    input.focus(); input.select();
+    const done = v => { bg.remove(); resolve(v); };
+    const ok = () => { const v = releaseList(input.value).join(', '); if (!v) { bg.querySelector('#fx-err').hidden = false; input.focus(); return; } done(v); };
+    bg.addEventListener('click', e => { if (e.target.id === 'fx-ok') ok(); else if (e.target.id === 'fx-no' || e.target === bg) done(null); });
+    bg.addEventListener('keydown', e => { if (e.key === 'Enter') ok(); if (e.key === 'Escape') done(null); e.stopPropagation(); });
+  });
+}
+
+/**
+ * Before a story, bug or configured type is resolved: the extra fields to save with the status
+ * ({} when none is needed), or null when the person cancelled. Fixed in version is required
+ * there, so it is asked for whenever the item's form has the field and it lacks the sprint's release.
+ */
+async function fixedForResolve(r) {
+  const cfg = (await chrome.storage.local.get(FIXED_KEY))[FIXED_KEY] ?? { sprint: '26.10.B', version: '2.47', types: 'Bug' };
+  const types = new Set(String(cfg.types ?? '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
+  if (!isStory(r) && !types.has(String(r.type).toLowerCase())) return {};
+  const { schema, payload } = await fetchEditForm(r.id);
+  const field = schema[FIXED_FIELD];
+  if (!field?.writable) return {};
+  const formattable = field.type === 'Formattable';
+  const have = releaseList(formattable ? payload[FIXED_FIELD]?.raw : payload[FIXED_FIELD]);
+  const sprint = sprintOf(r);
+  const release = releaseFor(sprint, cfg);
+  if (release ? have.includes(release) : have.length) return {};
+  const value = await askFixed(r, { label: field.name || 'Fixed in version', sprint, release, value: releaseList([...have, release].filter(Boolean).join(',')).join(', ') });
+  if (value == null) return null;
+  return { [FIXED_FIELD]: formattable ? { raw: value } : value };
+}
+const resolving = target => /^resolved/i.test(target?.name ?? '');
+
 // ─── actions ───────────────────────────────────────────────────────────────────
 let toastTimer;
 function toast(text, bad = false, wpId = null) {
@@ -439,23 +506,24 @@ const friendly = e => (/(start|finish|due) date.*not writable/i.test(e.message)
  *  The card moves at once and goes back if OpenProject refuses. */
 async function moveTo(id, col) {
   const r = findRow(id);
-  if (!r || colOf(r) === col) return;
+  if (!r || colOf(r) === col || state.pending.has(id)) return;
   const before = r.status;
   const label = COLS.find(c => c.key === col)?.label ?? col;
-  const list = await fetchAllowedStatuses(id);
-  let target = null;
-  for (const re of COL_PICK[col]) { target = list.find(v => re.test(v.name)); if (target) break; }
-  if (!target) throw new Error(`"${label}" is not a next step from ${before}. Allowed: ${list.map(v => v.name).join(', ') || 'none'}.`);
-  r.status = target.name;
-  state.panelFor = null;
-  render();
+  state.pending.add(id); render();   // the status circle spins until OpenProject answers
   try {
-    await patchWorkPackage(id, { _links: { status: { href: target.href } } });
-  } catch (e) {
-    r.status = before; state.panelFor = null; render();
-    throw e;
+    const list = await fetchAllowedStatuses(id);
+    let target = null;
+    for (const re of COL_PICK[col]) { target = list.find(v => re.test(v.name)); if (target) break; }
+    if (!target) throw new Error(`"${label}" is not a next step from ${before}. Allowed: ${list.map(v => v.name).join(', ') || 'none'}.`);
+    const extra = resolving(target) ? await fixedForResolve(r) : {};
+    if (!extra) return;   // cancelled
+    await patchWorkPackage(id, { ...extra, _links: { status: { href: target.href } } });
+    r.status = target.name;
+    state.panelFor = null;
+    toast(`#${id} moved to ${target.name}`);
+  } finally {
+    state.pending.delete(id); render();
   }
-  toast(`#${id} moved to ${target.name}`);
 }
 
 const resolveWp = id => moveTo(id, 'done');
@@ -472,11 +540,13 @@ async function assignTo(id, href) {
 async function applyStatus(id, target) {
   const r = findRow(id);
   if (!r || r.status === target.name) return;
-  const before = r.status;
-  r.status = target.name; state.panelFor = null; render();
-  try { await patchWorkPackage(id, { _links: { status: { href: target.href } } }); }
-  catch (e) { r.status = before; state.panelFor = null; render(); throw e; }
-  toast(`#${id} moved to ${target.name}`);
+  state.pending.add(id); render();
+  let moved = false;
+  try {
+    const extra = resolving(target) ? await fixedForResolve(r) : {};
+    if (extra) { await patchWorkPackage(id, { ...extra, _links: { status: { href: target.href } } }); r.status = target.name; state.panelFor = null; moved = true; }
+  } finally { state.pending.delete(id); render(); }
+  if (moved) toast(`#${id} moved to ${target.name}`);
 }
 
 async function renameWp(id, subject) {
@@ -490,13 +560,13 @@ async function renameWp(id, subject) {
 
 /** The day's log form: pick a story or task, then hours and a comment. */
 function openDayLog(anchor, date) {
-  const cand = [...state.byId.values()].filter(r => WANTED_TYPE.test(r.type) && !isClosed(r));
+  const cand = [...state.byId.values()].filter(r => isStory(r) && !isClosed(r));   // stories and bugs only, no tasks
   const rank = new Map(state.recent.map((r, i) => [r.id, i]));
   cand.sort((a, b) => (rank.get(a.id) ?? 99) - (rank.get(b.id) ?? 99) || a.project.localeCompare(b.project) || a.title.localeCompare(b.title));
   let chosen = null;
   const el = openPop(anchor, `
     <div class="ptitle">Log time · ${esc(date)}</div>
-    <input class="ctrl psearch" placeholder="Search a story or task" aria-label="Search" />
+    <input class="ctrl psearch" placeholder="Search a story or bug" aria-label="Search" />
     <div class="plist"></div>
     <div class="pform" hidden>
       <div class="chosen"></div>
@@ -538,8 +608,10 @@ function openDayLog(anchor, date) {
   el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'd-hours') $('d-log').click(); });
 }
 
-async function setStatus(id, href) {
-  await patchWorkPackage(id, { _links: { status: { href } } });
+async function setStatus(id, href, name = '') {
+  const extra = resolving({ name }) ? await fixedForResolve(findRow(id)) : {};
+  if (!extra) { state.panelFor = null; renderPanel(); return; }   // cancelled: put the old status back
+  await patchWorkPackage(id, { ...extra, _links: { status: { href } } });
   await load(true);
   toast(`#${id} updated`);
 }
@@ -626,7 +698,10 @@ async function load(afterWrite = false) {
       storyIds.length ? fetchChildrenOf(storyIds, ids).catch(() => []) : [],
     ]);
     if (seq !== state.seq) return;
-    state.parents = parents; state.kids = kids;
+    // A task of yours under your own story comes back twice (as yours and as a child). Keep one
+    // object for it, or an edit to one copy never reaches the row that is drawn.
+    const mineById = new Map(rows.map(r => [r.id, r]));
+    state.parents = parents; state.kids = kids.map(k => mineById.get(k.id) ?? k);
     reindex();
     state.loaded = true;
     render();
@@ -669,6 +744,14 @@ $('lanes').addEventListener('click', async e => {
       }, { search: true });
       return;
     }
+    if (act === 'reset') {
+      try { await moveTo(id, 'todo'); } catch (err) { toast(`Could not reopen #${id}: ${friendly(err)}`, true, id); }
+      return;
+    }
+    if (act === 'start') {
+      try { await moveTo(id, 'doing'); } catch (err) { toast(`Could not start #${id}: ${friendly(err)}`, true, id); }
+      return;
+    }
     if (act === 'reject') {
       btn.disabled = true;
       try { await moveTo(id, 'rejected'); } catch (err) { btn.disabled = false; toast(`Could not reject #${id}: ${friendly(err)}`, true, id); }
@@ -677,7 +760,7 @@ $('lanes').addEventListener('click', async e => {
     if (act === 'fold') { const k = btn.closest('[data-id]').dataset.id; state.fold.has(k) ? state.fold.delete(k) : state.fold.add(k); render(); return; }
     if (act === 'cycle') {
       const r = findRow(id);
-      if (r) try { await moveTo(id, { todo: 'doing', doing: 'done' }[colOf(r)] ?? 'done'); } catch (err) { toast(`Could not move #${id}: ${friendly(err)}`, true, id); }
+      if (r) try { await moveTo(id, { todo: 'doing', doing: 'done', done: 'todo' }[colOf(r)]); } catch (err) { toast(`Could not move #${id}: ${friendly(err)}`, true, id); }
       return;
     }
     if (act === 'done') { btn.disabled = true; try { await resolveWp(id); } catch (err) { btn.disabled = false; toast(`Could not move #${id} to done: ${friendly(err)}`, true, id); } }
@@ -724,7 +807,8 @@ $('lanes').addEventListener('contextmenu', e => {
   const c = e.target.closest('.circ');
   if (!c) return;
   e.preventDefault();
-  c.dataset.act = 'status'; c.click(); c.dataset.act = 'cycle';
+  const orig = c.dataset.act;
+  c.dataset.act = 'status'; c.click(); c.dataset.act = orig;
 });
 $('tracker').addEventListener('click', e => {
   const d = e.target.closest('.day[data-date]');
@@ -804,7 +888,7 @@ $('panel').addEventListener('change', async e => {
     return;
   }
   if (e.target.id !== 'p-status' || !e.target.value) return;
-  try { await setStatus(state.selected, e.target.value); }
+  try { await setStatus(state.selected, e.target.value, e.target.selectedOptions[0]?.text ?? ''); }
   catch (err) { toast(`Could not change the status: ${err.message}`, true); renderPanel(); }
 });
 $('panel').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'p-hours') $('p-log').click(); });

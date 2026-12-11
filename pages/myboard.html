@@ -83,10 +83,22 @@
     .lr .rid { color: var(--muted); font-family: var(--font-mono); font-size: var(--text-xs); width: 48px; flex: none; }
     .lr .rt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lr .rm { display: flex; gap: 6px; flex: none; }
-    .lr .acts { float: none; margin: 0; } .lr:hover .acts { display: inline-flex; }
+    .lr .acts, .lh .acts { float: none; margin: 0; } .lr:hover .acts, .lh:hover .acts { display: inline-flex; }
     .circ { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1.6px solid var(--muted); background: none; padding: 0; cursor: pointer; }
     .circ.doing { border-color: var(--accent2); background: conic-gradient(var(--accent2) 0 50%, transparent 0); }
     .circ.done { border-color: var(--green); background: var(--green); }
+    .circ.busy { border-color: var(--accent2); background: none; border-right-color: transparent; animation: rot .7s linear infinite; }
+    .lr.wait { opacity: .6; pointer-events: none; }
+    .modal-bg { position: fixed; inset: 0; z-index: 600; background: rgba(0,0,0,.45); display: grid; place-items: center; }
+    .modal { width: min(380px, 92vw); background: var(--surface2); border: 1px solid var(--border2); border-radius: 12px; padding: var(--space-md); display: flex; flex-direction: column; gap: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.4); }
+    .modal .row { display: flex; gap: 8px; } .hint.bad { color: var(--red); }
+    .lh .bdg { font-weight: 400; }
+    .stp { flex: none; font: inherit; font-size: var(--text-xs); padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border2); background: var(--surface2); color: var(--text2); cursor: pointer; white-space: nowrap; }
+    .stp i { font-style: normal; color: var(--muted); } .stp:hover { border-color: var(--accent2); color: var(--text); }
+    .stp.doing { background: var(--accent-bg); color: var(--accent); border-color: transparent; }
+    .stp.done { background: var(--met-bg); color: var(--green); border-color: transparent; }
+    .stp.busy { opacity: .6; }
+    .lh .stp { font-weight: 400; }
     .circ:hover { border-color: var(--accent2); }
     button.av { padding: 0; font-family: inherit; cursor: pointer; } button.av:hover { border-color: var(--accent2); }
     .lh .av { margin-left: 4px; } .lh .circ { margin-right: 2px; }
