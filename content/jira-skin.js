@@ -5145,6 +5145,46 @@ document.addEventListener('mousedown', e => {
 for (const type of ['mouseup', 'dragend']) window.addEventListener(type, endDrag, true);
 window.addEventListener('blur', endDrag);   // not captured: element blurs would end the drag early
 
+// Split-view resizer. OpenProject resizes live: every mouse move re-runs Angular and lays the whole
+// list out again (85+ ms a frame on a 100-row list, about 12 fps). So the drag only moves the handle
+// (a compositor transform, 60 fps) with an accent line, and the panel takes the new width once, on
+// release. Escape cancels. The width is stored where OpenProject keeps it, so it survives a reload.
+const SPLIT_WIDTH_KEY = 'openProject-splitViewFlexBasis';
+document.addEventListener('pointerdown', e => {
+  const grip = e.button === 0 && e.target.closest?.('.work-packages--details--resizer .work-packages--resizer');
+  const panel = grip && document.querySelector('.work-packages-partitioned-page--content-right');
+  if (!panel) return;
+  e.preventDefault();            // no compatibility mousedown: OpenProject's own live drag never starts
+  e.stopImmediatePropagation();
+  const w0 = panel.getBoundingClientRect().width;
+  const room = panel.parentElement.getBoundingClientRect().width;
+  const lo = Math.min(320, w0), hi = Math.max(w0, room - 360);   // never shrink the list or panel below ~320px (unless already there)
+  let dx = 0, raf = 0;
+  try { grip.setPointerCapture(e.pointerId); } catch { /* keeps working while the pointer stays over the handle */ }
+  grip.style.willChange = 'transform';
+  grip.style.setProperty('background', 'linear-gradient(var(--g-accent, var(--jx-link, #2f5fe0)), var(--g-accent, var(--jx-link, #2f5fe0))) center / 2px 100% no-repeat', 'important');
+  const move = ev => {
+    dx = Math.min(w0 - lo, Math.max(w0 - hi, ev.clientX - e.clientX));
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; grip.style.transform = `translateX(${dx}px)`; });
+  };
+  const done = ev => {
+    for (const [t, f] of [['pointermove', move], ['pointerup', done], ['pointercancel', done]]) grip.removeEventListener(t, f);
+    document.removeEventListener('keydown', esc, true);
+    cancelAnimationFrame(raf);
+    for (const p of ['transform', 'will-change', 'background']) grip.style.removeProperty(p);
+    if (ev.type !== 'pointerup' || !dx) return;
+    const w = Math.round(w0 - dx);
+    panel.style.flexBasis = w + 'px';
+    try { localStorage.setItem(SPLIT_WIDTH_KEY, String(w)); } catch { /* storage blocked */ }
+    window.dispatchEvent(new Event('resize'));
+  };
+  const esc = ev => { if (ev.key === 'Escape') done({ type: 'cancel' }); };
+  grip.addEventListener('pointermove', move);
+  grip.addEventListener('pointerup', done);
+  grip.addEventListener('pointercancel', done);
+  document.addEventListener('keydown', esc, true);
+}, true);
+
 let frame = 0;
 let wasOnWp = false;
 // ─── #123 references as chips (shared/wp-chips.js) ──────────────────────────────

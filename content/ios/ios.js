@@ -413,7 +413,7 @@ function untagCells() {
     delete el.dataset.blmIType;
   });
   const ATTRS = ['data-blm-i-pressed', 'data-blm-i-opening', 'data-blm-i-switching', 'data-blm-i-last', 'data-blm-i-rel-list', 'data-blm-i-notif-list', 'data-blm-i-watch-list', 'data-blm-i-grow',
-    'data-blm-i-group', 'data-blm-i-cf', 'data-blm-i-act', 'data-blm-i-lt', 'data-blm-col', 'data-blm-tb'];
+    'data-blm-i-group', 'data-blm-i-cf', 'data-blm-i-act', 'data-blm-i-lt', 'data-blm-col', 'data-blm-tb', 'data-blm-tl-off'];
   document.querySelectorAll(ATTRS.map(a => `[${a}]`).join(', ')).forEach(el => {
     for (const a of ATTRS) el.removeAttribute(a);
   });
@@ -1035,6 +1035,11 @@ function outermost(nodes) {
 // Column cells carry their id as a class (td.author); the header cells do not, so
 // tag each th from its sort link and let one CSS rule hide both.
 function tagCols() {
+  const tl = document.querySelector('.work-packages--tabletimeline--timeline--resizer');
+  if (tl) {   // the Gantt grip is drawn even while the timeline beside it is hidden
+    const off = tl.nextElementSibling?.style.display === 'none';
+    if (tl.hasAttribute('data-blm-tl-off') !== off) tl.toggleAttribute('data-blm-tl-off', off);
+  }
   for (const [key, sel] of Object.entries(TB_SEL)) {
     const li = document.querySelector(`.toolbar-items ${sel}`)?.closest('.toolbar-items > li');
     if (li && li.getAttribute('data-blm-tb') !== key) li.setAttribute('data-blm-tb', key);
