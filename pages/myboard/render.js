@@ -18,7 +18,8 @@ function badges(r, today, inColumn = false) {
 
 /** Hover buttons on a row: mark done, delete. */
 /** Hover buttons: only Delete. Every status change goes through the status pill. */
-const actions = r => `<span class="acts">${r.deletable ? '<button type="button" class="ab del" data-act="del" title="Delete" aria-label="Delete">✕</button>' : ''}</span>`;
+const TRASH = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.6 9h6.8l.6-9M6.6 6.5v4.5M9.4 6.5v4.5"/></svg>';
+const actions = r => `<span class="acts">${r.deletable ? `<button type="button" class="ab del" data-act="del" title="Delete" aria-label="Delete">${TRASH}</button>` : ''}</span>`;
 const addRow = head => (state.adding === head.id
   ? `<div class="addrow"><input class="ctrl" id="add-title" placeholder="New task title" value="${esc(state.addText)}" aria-label="New task title" /><button type="button" class="ctrl primary" data-act="add-ok">Add</button><button type="button" class="ctrl" data-act="add-no">Cancel</button></div>`
   : '<button type="button" class="addbtn" data-act="add" title="Add a task to this story">+ Add task</button>');
@@ -100,9 +101,9 @@ export function render() {
   const avatar = r => `<button type="button" class="av${r.assignee ? '' : ' none'}" data-act="assign" title="${esc(r.assignee || 'Unassigned')}: change assignee" aria-label="Change assignee">${r.assignee ? esc(initials(r.assignee)) : '+'}</button>`;
   const listRow = (g, t) => `
         <div class="lr${state.pending.has(t.id) ? ' wait' : ''}${state.selected === t.id ? ' sel' : ''}${g.mineIds.has(t.id) ? '' : ' other'}${colOf(t) === 'done' ? ' fin' : ''}" data-id="${t.id}" tabindex="0">
-          ${actions({ ...t, status: colOf(t) === 'done' ? 'Resolved' : t.status })}${circle(t)}<span class="rid">${t.id}</span><span class="rt">${esc(t.title)}</span>
+          ${circle(t)}<span class="rid">${t.id}</span><span class="rt">${esc(t.title)}</span>
           <span class="rm">${badges(t, today, 'list')}</span>${pill(t)}
-          ${avatar(t)}
+          ${avatar(t)}${actions(t)}
         </div>`;
   const listGroup = g => {
     const done = g.tasks.filter(t => colOf(t) === 'done').length;
