@@ -1,7 +1,7 @@
 // data.js — Loads the board: statuses, your work packages, their parents and tasks.
 
 import { fetchChildrenOf, fetchMyBoardWorkPackages, fetchStatuses, fetchWorkPackagesByIds } from '../../shared/api.js';
-import { STATUS_KEY, STATUS_SET, WANTED_TYPE, esc, isStory, reindex, state } from './core.js';
+import { $, STATUS_KEY, STATUS_SET, WANTED_TYPE, esc, isStory, reindex, state } from './core.js';
 import { buildFinder, loadFind } from './finder.js';
 import { busy, loadTracker, render, skeleton } from './render.js';
 

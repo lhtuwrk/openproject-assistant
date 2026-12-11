@@ -1,7 +1,7 @@
 // render.js — Draws the board (list or board), the day bar, the right-hand details panel and keeps the selection in sync.
 
 import { DAILY_TARGET, sprintHours, todayStr } from '../../shared/me.js';
-import { BACKLOG_URL, CHIP_HOURS, COLS, CURRENT, buildGroups, colOf, currentSprintInfo, currentSprintName, daysBetween, esc, findRow, fmtH, isResolved, prioRank, sprintEnd, sprintOf, state, teamOfVersion, visibleGroups } from './core.js';
+import { $, BACKLOG_URL, CHIP_HOURS, COLS, CURRENT, buildGroups, colOf, currentSprintInfo, currentSprintName, daysBetween, esc, findRow, fmtH, isResolved, prioRank, sprintEnd, sprintOf, state, teamOfVersion, visibleGroups } from './core.js';
 
 // ─── rendering ─────────────────────────────────────────────────────────────────
 function badges(r, today, inColumn = false) {

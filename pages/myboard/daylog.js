@@ -3,7 +3,7 @@
 import { searchOpenWorkPackages } from '../../shared/api.js';
 import { todayStr } from '../../shared/me.js';
 import { friendly, logTime, parseHours, toast } from './actions.js';
-import { CHIP_HOURS, buildGroups, esc, findRow, fmtH, isClosed, isStory, state, visibleGroups } from './core.js';
+import { $, CHIP_HOURS, buildGroups, esc, findRow, fmtH, isClosed, isStory, state, visibleGroups } from './core.js';
 import { closePop, openPop, popEl } from './popover.js';
 import { loadTracker, render } from './render.js';
 

@@ -6,7 +6,7 @@
 import { fetchAvailableAssignees } from '../shared/api.js';
 import { todayStr } from '../shared/me.js';
 import { addTask, applyStatus, assignTo, friendly, logTime, moveTo, parseHours, removeWp, renameWp, toast } from './myboard/actions.js';
-import { CFG_KEY, CURRENT, findRow, state } from './myboard/core.js';
+import { $, CFG_KEY, CURRENT, findRow, state } from './myboard/core.js';
 import { load, settingStatuses } from './myboard/data.js';
 import { openDayLog } from './myboard/daylog.js';
 import { fw, loadFind } from './myboard/finder.js';

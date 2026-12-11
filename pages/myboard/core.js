@@ -19,7 +19,7 @@ export const COLS = [
 export const STATUS_SET = [/^new$/i, /^specified$/i, /^in ?progress$/i, /^resolved$/i, /^rejected$/i];
 export const COL_STATUS = { todo: STATUS_SET[0], doing: STATUS_SET[2], done: STATUS_SET[3], rejected: STATUS_SET[4] };
 
-const $ = id => document.getElementById(id);
+export const $ = id => document.getElementById(id);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const fmtH = h => String(Math.round(h * 100) / 100);
 const dayNum = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };

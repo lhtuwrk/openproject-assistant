@@ -3,7 +3,7 @@
 import { fetchMyUserId, fetchSprintStoriesPage, fetchSprintVersions, fetchUnassignedChildren, patchWorkPackage, searchOpenWorkPackages, sprintCalendar } from '../../shared/api.js';
 import { todayStr } from '../../shared/me.js';
 import { friendly, toast } from './actions.js';
-import { BACKLOG_URL, WANTED_TYPE, currentSprintName, esc, isStory, prioRank, state, teamOfVersion } from './core.js';
+import { $, BACKLOG_URL, WANTED_TYPE, currentSprintName, esc, isStory, prioRank, state, teamOfVersion } from './core.js';
 import { load } from './data.js';
 
 // ─── Find work: a sidebar to pick up work in a sprint ──────────────────────────

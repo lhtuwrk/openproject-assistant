@@ -2,7 +2,7 @@
 
 import { boardRow, createTimeEntry, createWorkPackage, deleteWorkPackage, fetchMyUserId, fetchTaskTypeHref, fetchTimeEntryForm, patchWorkPackage } from '../../shared/api.js';
 import { todayStr } from '../../shared/me.js';
-import { BACKLOG_URL, COLS, COL_STATUS, colOf, findRow, fmtH, reindex, state } from './core.js';
+import { $, BACKLOG_URL, COLS, COL_STATUS, colOf, findRow, fmtH, reindex, state } from './core.js';
 import { load, settingStatuses } from './data.js';
 import { fixedForResolve, resolving } from './popover.js';
 import { loadTracker, render } from './render.js';
