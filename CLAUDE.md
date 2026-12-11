@@ -8,7 +8,7 @@ A plain-JavaScript Chrome MV3 extension (no bundler, no npm, no package.json) th
 
 ## Commands
 
-There is no build, test suite or per-push CI. Validate by hand:
+There is no build or test suite. `.github/workflows/pr-review.yml` runs the two checks below on every pull request, plus a Claude review that follows `.claude/agents/` (tech-lead, security-reviewer, ui-reviewer) and their `.claude/agent-memory/` (needs the `ANTHROPIC_API_KEY` repo secret; skipped without it). Still run them by hand:
 
 ```bash
 node -e "JSON.parse(require('fs').readFileSync('manifest.json','utf8'))"   # manifest is valid JSON
