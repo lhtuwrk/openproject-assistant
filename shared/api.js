@@ -299,6 +299,19 @@ export function createWorkPackage(body) {
   return apiWrite('POST', '/api/v3/work_packages', body);
 }
 
+/** Deletes a work package (and, in OpenProject, the work packages under it). */
+export function deleteWorkPackage(wpId) {
+  return apiWrite('DELETE', `/api/v3/work_packages/${wpId}`);
+}
+
+/** The href of the Task type a project allows, or null. */
+export async function fetchTaskTypeHref(projectId) {
+  const { schema } = await fetchCreateForm(projectId);
+  const allowed = schema.type?._embedded?.allowedValues ?? schema.type?._links?.allowedValues ?? [];
+  const t = allowed.find(v => /^task$/i.test(v.name ?? v.title ?? ''));
+  return t?._links?.self?.href ?? t?.href ?? null;
+}
+
 /**
  * The create form for a new work package in a project: the schema (the types,
  * priorities, versions and custom-field values it allows) and the defaults
@@ -332,7 +345,10 @@ export async function fetchEditForm(wpId) {
  */
 export async function fetchAllowedStatuses(wpId) {
   const { schema } = await fetchEditForm(wpId);
-  const allowed = schema.status?._embedded?.allowedValues ?? schema.status?._links?.allowedValues ?? [];
+  let allowed = schema.status?._embedded?.allowedValues ?? schema.status?._links?.allowedValues ?? [];
+  if (!Array.isArray(allowed)) {   // a link to the collection instead of the list itself
+    allowed = allowed.href ? ((await apiFetch(allowed.href))._embedded?.elements ?? []) : [];
+  }
   return allowed.map(v => ({ href: v._links?.self?.href ?? v.href, name: v.name ?? v.title ?? '' })).filter(v => v.href);
 }
 
@@ -575,12 +591,75 @@ export async function fetchMyOpenWorkPackages() {
   return (data._embedded?.elements ?? []).map(wpRow);
 }
 
+/** A work package as the My board shows it: wpRow plus dates, priority and status flags. */
+export const boardRow = wp => ({
+  ...wpRow(wp),
+  due: wp.dueDate ?? '', start: wp.startDate ?? '',
+  priority: wp._links?.priority?.title ?? '',
+  parentId: idFromHref(wp._links?.parent?.href),
+  deletable: !!wp._links?.delete,
+});
+
+/** Every status with its id and whether it counts as closed (a handful of rows). */
+export async function fetchStatuses() {
+  const d = await apiFetch('/api/v3/statuses');
+  return (d._embedded?.elements ?? []).map(s => ({ id: String(s.id), name: s.name ?? '', isClosed: !!s.isClosed }));
+}
+
+/**
+ * The work packages assigned to the signed-in user in the given statuses, in one narrow
+ * request (the server does the filtering, so only what the board shows comes back).
+ * @param {string[]} statusIds
+ * @returns {Promise<Array>}  boardRow()s
+ */
+export async function fetchMyBoardWorkPackages(statusIds) {
+  const filters = encodeURIComponent(JSON.stringify([
+    { assignee: { operator: '=', values: ['me'] } },
+    { status:   { operator: '=', values: statusIds.map(String) } },
+  ]));
+  const sort = encodeURIComponent('[["updatedAt","desc"]]');
+  const items = await collectPages(
+    offset => `/api/v3/work_packages?filters=${filters}&sortBy=${sort}&pageSize=100&offset=${offset}`, 100, 3);
+  return items.map(boardRow);
+}
+
+/**
+ * The direct children, in the given statuses, of several work packages (the tasks under
+ * the stories and bugs on the board), whoever they are assigned to.
+ * @param {string[]} parentIds
+ * @param {string[]} statusIds
+ * @returns {Promise<Array>}  boardRow()s
+ */
+export async function fetchChildrenOf(parentIds, statusIds) {
+  const out = [];
+  for (let i = 0; i < parentIds.length; i += 40) {
+    const filters = encodeURIComponent(JSON.stringify([
+      { parent: { operator: '=', values: parentIds.slice(i, i + 40).map(String) } },
+      { status: { operator: '=', values: statusIds.map(String) } },
+    ]));
+    const items = await collectPages(offset => `/api/v3/work_packages?filters=${filters}&pageSize=200&offset=${offset}`, 200, 3);
+    out.push(...items.map(boardRow));
+  }
+  return out;
+}
+
+/** The signed-in user's latest time entries (one request, newest day first). */
+export async function fetchMyRecentTime(from, to, pageSize = 100) {
+  const filters = encodeURIComponent(JSON.stringify([
+    { user:    { operator: '=',   values: ['me'] } },
+    { spentOn: { operator: '<>d', values: [from, to] } },
+  ]));
+  const sort = encodeURIComponent('[["spentOn","desc"]]');
+  const d = await apiFetch(`/api/v3/time_entries?filters=${filters}&sortBy=${sort}&pageSize=${pageSize}`);
+  return (d._embedded?.elements ?? []).map(timeEntryRow);
+}
+
 /** Full rows (project, type, status, sprint) for known work package ids. */
 export async function fetchWorkPackagesByIds(ids) {
   if (!ids.length) return [];
   const filters = encodeURIComponent(JSON.stringify([{ id: { operator: '=', values: ids.map(String) } }]));
   const data = await apiFetch(`/api/v3/work_packages?pageSize=${ids.length}&filters=${filters}`);
-  return (data._embedded?.elements ?? []).map(wpRow);
+  return (data._embedded?.elements ?? []).map(boardRow);
 }
 
 /** Every time entry logged on one work package (all users), for its running total. */

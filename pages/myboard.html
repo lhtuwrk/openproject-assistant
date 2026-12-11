@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <script src="../shared/theme.js"></script>
+  <script src="../shared/rail-prefs.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My board · Backlog Monitor</title>
+  <link rel="stylesheet" href="../shared/tokens.css" />
+  <link rel="stylesheet" href="../shared/shell.css" />
+  <style>
+    /* Hallmark · genre: modern-minimal · macrostructure: Workbench (app) · page: My board · design-system: design.md · designed-as-app */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { min-height: 100vh; font-size: var(--text-md); }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+    #top-bar {
+      position: sticky; top: 0; z-index: 100; min-height: 60px; background: var(--bg); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); padding: var(--space-sm) var(--space-xl);
+    }
+    .tb-sub { color: var(--muted); font-size: var(--text-sm); }
+    .tb-actions { display: flex; align-items: center; gap: 7px; margin-left: auto; flex-wrap: wrap; }
+    .ctrl {
+      background: var(--overlay); color: var(--text); border: 1px solid var(--border2); border-radius: 4px;
+      padding: 4px 9px; font: inherit; font-size: 12px; height: 30px; color-scheme: var(--scheme); max-width: 100%;
+    }
+    select.ctrl { cursor: pointer; }
+    select.ctrl option { background-color: var(--surface); color: var(--text); }
+    .ctrl:hover:not(:disabled) { border-color: var(--subtle); }
+    .ctrl:focus-visible { border-color: var(--focus); }
+    .ctrl:disabled { opacity: .5; cursor: not-allowed; }
+    button.ctrl { cursor: pointer; }
+    button.ctrl.primary { background: var(--accent2); border-color: var(--accent2); color: var(--on-accent); }
+    button.ctrl.primary:hover:not(:disabled) { background: var(--accent2-hover); }
+
+    main { padding: var(--space-md) var(--space-xl) var(--space-2xl); display: flex; flex-direction: column; gap: var(--space-md); }
+
+    #stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-xs); }
+    .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: var(--space-xs) var(--space-sm); }
+    .stat .k { font-size: var(--text-xs); color: var(--muted); }
+    .stat .v { font-size: var(--text-xl); font-weight: 600; font-family: var(--font-mono); margin-top: 2px; }
+    .stat.bad { border-color: var(--red); } .stat.bad .v { color: var(--red); }
+    .stat .meter { height: 4px; border-radius: 2px; background: var(--surface2); margin-top: 6px; overflow: hidden; }
+    .stat .meter i { display: block; height: 100%; background: var(--accent2); }
+    .stat .meter i.met { background: var(--green); }
+    button.stat { text-align: left; font: inherit; color: inherit; cursor: pointer; }
+    button.stat:hover, button.stat.on { border-color: var(--accent2); }
+
+    #tracker { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: var(--space-xs) var(--space-sm); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+    #tracker[hidden] { display: none; }
+    #tracker .tk { font-size: var(--text-sm); }
+    #tracker .tk b { font-family: var(--font-mono); font-size: var(--text-lg); }
+    #tracker .tk small { display: block; color: var(--muted); font-size: var(--text-xs); }
+    .days { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+    .day { font: inherit; background: none; cursor: pointer; width: 50px; text-align: center; border: 1px solid var(--border); border-radius: 6px; padding: 3px 0; font-size: var(--text-xs); color: var(--muted); }
+    .day:hover:not(:disabled) { border-color: var(--accent2); } .day:disabled { cursor: default; opacity: .7; }
+    .day b { display: block; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text); font-weight: 500; }
+    .day.met, .day.over { background: var(--met-bg); border-color: var(--green); } .day.over { background: var(--over-bg); }
+    .day.under { background: var(--warn-row-bg); border-color: var(--warn); }
+    .day.miss { background: var(--miss-bg); border-color: var(--red); } .day.miss b { color: var(--red); }
+    .day.today { outline: 2px solid var(--accent2); outline-offset: 1px; }
+    #recent { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: var(--text-sm); color: var(--muted); }
+    #recent[hidden] { display: none; }
+    .rchip { font: inherit; font-size: 12px; padding: 2px 10px; border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--border2); cursor: pointer; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rchip:hover { border-color: var(--accent2); }
+
+    #layout { display: grid; grid-template-columns: minmax(0, 1fr) 0; gap: var(--space-md); align-items: start; }
+    #layout.has-panel { grid-template-columns: minmax(0, 1fr) 320px; }
+    #lanes { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
+    .seg { display: inline-flex; } .seg .ctrl { border-radius: 0; } .seg .ctrl:first-child { border-radius: 6px 0 0 6px; } .seg .ctrl:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+    .seg .ctrl.on { background: var(--accent-bg); color: var(--accent); border-color: var(--accent2); position: relative; }
+    .lg { display: flex; flex-direction: column; margin-bottom: var(--space-sm); }
+    .lh { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--surface2); border-radius: 8px; font-weight: 600; cursor: pointer; }
+    .lh.sel { outline: 1px solid var(--accent2); }
+    .lh .cnt { color: var(--muted); font-weight: 400; font-family: var(--font-mono); font-size: var(--text-xs); }
+    .lh .lm { margin-left: auto; color: var(--muted); font-weight: 400; font-size: var(--text-xs); }
+    .fold { border: 0; background: none; color: var(--muted); cursor: pointer; width: 18px; padding: 0; font: inherit; }
+    .lr { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 4px 8px; border-bottom: 1px solid var(--border); cursor: pointer; }
+    .lr:hover { background: var(--surface2); }
+    .lr.sel { background: var(--accent-bg); }
+    .lr.other .rt { color: var(--text2); }
+    .lr.fin .rt { text-decoration: line-through; color: var(--muted); }
+    .lr .rid { color: var(--muted); font-family: var(--font-mono); font-size: var(--text-xs); width: 48px; flex: none; }
+    .lr .rt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lr .rm { display: flex; gap: 6px; flex: none; }
+    .lr .acts { float: none; margin: 0; } .lr:hover .acts { display: inline-flex; }
+    .circ { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1.6px solid var(--muted); background: none; padding: 0; cursor: pointer; }
+    .circ.doing { border-color: var(--accent2); background: conic-gradient(var(--accent2) 0 50%, transparent 0); }
+    .circ.done { border-color: var(--green); background: var(--green); }
+    .circ:hover { border-color: var(--accent2); }
+    button.av { padding: 0; font-family: inherit; cursor: pointer; } button.av:hover { border-color: var(--accent2); }
+    .lh .av { margin-left: 4px; } .lh .circ { margin-right: 2px; }
+    .rename { flex: 1; min-width: 0; font-weight: 400; }
+    .pop { position: fixed; z-index: 400; width: 300px; max-height: 70vh; overflow: auto; background: var(--surface2); border: 1px solid var(--border2); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.35); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .pop .ptitle { font-weight: 600; } .pop .plist { display: flex; flex-direction: column; max-height: 260px; overflow: auto; }
+    .pop .pi { text-align: left; font: inherit; font-size: var(--text-sm); background: none; border: 0; border-radius: 6px; padding: 5px 8px; color: var(--text); cursor: pointer; }
+    .pop .pi:hover, .pop .pi.on { background: var(--accent-bg); } .pop .pform { display: flex; flex-direction: column; gap: 6px; } .pop .pform[hidden] { display: none; }
+    .pop .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .av { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-bg); color: var(--accent); font-size: 10px; font-weight: 600; display: grid; place-items: center; }
+    .av.none { background: none; border: 1px dashed var(--border2); color: var(--muted); }
+    .ladd { padding: 2px 8px 2px 34px; }
+    .bhead, .cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-xs); }
+    .bhead { position: sticky; top: 60px; z-index: 50; background: var(--bg); padding: 4px 0; }
+    .ch { font-weight: 600; padding: 2px 6px; border-bottom: 2px solid var(--border2); }
+    .ch .n { color: var(--muted); font-weight: 400; font-family: var(--font-mono); margin-left: 4px; }
+    .grp { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: var(--space-xs); display: flex; flex-direction: column; gap: var(--space-xs); }
+    .cell { min-height: 56px; border-radius: 8px; padding: 4px; display: flex; flex-direction: column; gap: 6px; background: var(--bg); border: 1px dashed transparent; }
+    .cell.over { border-color: var(--accent2); background: var(--accent-bg); }
+    .empty { color: var(--muted); font-size: var(--text-sm); padding: var(--space-sm) 4px; }
+    .tk { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: var(--space-xs) var(--space-sm); display: flex; flex-direction: column; gap: 4px; cursor: grab; }
+    .tk:hover { border-color: var(--subtle); }
+    .tk.sel { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent2); }
+    .tk.moving { opacity: .45; }
+    .tk.other { background: var(--bg); }
+    .tk .kt { font-size: var(--text-sm); line-height: 1.35; overflow-wrap: anywhere; }
+    .tk.other .kt { color: var(--text2); }
+
+    .card { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: var(--space-xs) var(--space-sm); display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
+    .card:hover { border-color: var(--subtle); }
+    .card.sel { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent2); }
+    .card.moving { opacity: .5; }
+    .card .t { font-size: var(--text-md); line-height: 1.35; overflow-wrap: anywhere; }
+    .type { font-size: var(--text-2xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); margin-right: 4px; }
+    .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: var(--text-xs); color: var(--muted); }
+    .meta .id { font-family: var(--font-mono); }
+    .bdg { padding: 0 6px; border-radius: 4px; background: var(--surface2); font-size: var(--text-xs); }
+    .bdg.late { background: var(--miss-bg); color: var(--red); font-weight: 600; }
+    .bdg.soon { background: var(--warn-row-bg); color: var(--warn); font-weight: 600; }
+    .bdg.ok { background: var(--met-bg); color: var(--green); }
+
+    .card.ctx { background: var(--surface); }
+    .acts { float: right; display: none; gap: 4px; margin-left: 6px; }
+    .ghead:hover > .t > .acts, .tk:hover .acts { display: inline-flex; }
+    .ab { font: inherit; font-size: 12px; line-height: 1; width: 22px; height: 22px; border-radius: 5px; border: 1px solid var(--border2); background: var(--overlay); color: var(--text); cursor: pointer; }
+    .ab:hover { border-color: var(--green); color: var(--green); } .ab.del:hover { border-color: var(--red); color: var(--red); }
+    .addbtn { align-self: flex-start; font: inherit; font-size: var(--text-xs); background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 0; }
+    .addbtn:hover { color: var(--accent); }
+    .addrow { display: flex; gap: 6px; align-items: center; }
+    .addrow .ctrl:first-child { flex: 1; min-width: 0; }
+    .bdg.who { background: var(--accent-bg); color: var(--accent); }
+    #panel { position: sticky; top: 76px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: var(--space-sm); display: none; flex-direction: column; gap: var(--space-sm); }
+    #layout.has-panel #panel { display: flex; }
+    #panel h2 { font-size: var(--text-lg); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+    #panel .sec { border-top: 1px solid var(--border); padding-top: var(--space-sm); display: flex; flex-direction: column; gap: 6px; }
+    #panel .sec b { font-size: var(--text-sm); }
+    #panel .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    #panel a { color: var(--accent); }
+    .chipbtn { font: inherit; font-size: 12px; padding: 2px 10px; border-radius: 999px; background: var(--overlay); color: var(--text); border: 1px solid var(--border2); cursor: pointer; }
+    .chipbtn:hover { border-color: var(--accent2); }
+    .x { margin-left: auto; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 16px; }
+    #prog { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 500; overflow: hidden; background: transparent; } #prog[hidden] { display: none; }
+    #prog i { display: block; height: 100%; width: 35%; background: var(--accent2); border-radius: 2px; animation: prog 1.1s ease-in-out infinite; }
+    @keyframes prog { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+    .sk-b, .sk-c { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--surface2) 25%, var(--border) 50%, var(--surface2) 75%); background-size: 200% 100%; animation: shim 1.3s linear infinite; }
+    .sk-c { width: 16px; height: 16px; border-radius: 50%; flex: none; }
+    @keyframes shim { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+    #refresh.spin::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: rot .7s linear infinite; vertical-align: -1px; }
+    @keyframes rot { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { #prog i, .sk-b, .sk-c, #refresh.spin::before { animation-duration: 3s; } }
+    #toast { position: fixed; right: 20px; bottom: 20px; z-index: 300; max-width: 380px; padding: 9px 14px; border-radius: 8px; background: var(--surface2); border: 1px solid var(--border2); box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+    #toast.bad { border-color: var(--red); } #toast[hidden] { display: none; }
+    .hint { color: var(--muted); font-size: var(--text-xs); }
+
+    @media (max-width: 1100px) { #lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); } #layout.has-panel { grid-template-columns: 1fr; } #panel { position: static; } }
+  </style>
+</head>
+<body data-page="myboard">
+  <header id="top-bar">
+    <h1 class="page-title">My board</h1>
+    <span class="tb-sub" id="sub"></span>
+    <div class="tb-actions">
+      <input type="search" id="q" class="ctrl" placeholder="Search ( / )" aria-label="Search tasks" style="width:170px" />
+      <select id="sprint" class="ctrl" autocomplete="off" aria-label="Sprint"><option value="">All sprints</option></select>
+      <select id="proj" class="ctrl" autocomplete="off" aria-label="Project"><option value="">All projects</option></select>
+      <span id="views" class="seg" role="group" aria-label="View"><button type="button" class="ctrl" data-view="list">List</button><button type="button" class="ctrl" data-view="board">Board</button></span>
+      <button type="button" id="refresh" class="ctrl">Refresh</button>
+    </div>
+  </header>
+  <main>
+    <section id="stats" aria-label="Today"></section>
+    <section id="tracker" aria-label="Sprint time log"></section>
+    <section id="recent" hidden aria-label="Recently worked on"></section>
+    <div id="layout">
+      <section id="lanes" aria-label="Tasks by what to do next"></section>
+      <aside id="panel" aria-label="Task details"></aside>
+    </div>
+    <p class="hint">Drag a task to another column of its story to change its status. Hover a task for ✓ (done) and ✕ (delete); + Add task creates one under a story. Keys: j / k select, l log time, r done, / search, Esc close.</p>
+  </main>
+  <div id="prog" hidden><i></i></div>
+  <div id="toast" hidden role="status"></div>
+  <script type="module" src="../shared/shell.js"></script>
+  <script src="../content/quick-settings-host.js"></script>
+  <script type="module" src="myboard.js"></script>
+</body>
+</html>

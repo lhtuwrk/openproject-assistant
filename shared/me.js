@@ -121,5 +121,6 @@ export async function sprintHours(sprint) {
     missing:  elapsed.filter(d => d.state === 'miss').length,
     weekend:  days.filter(isWeekend).reduce((s, ds) => s + (byDay.get(ds) ?? 0), 0),
     todayHours: byDay.get(today) ?? 0,
+    entries,
   };
 }

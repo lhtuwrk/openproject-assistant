@@ -17,6 +17,7 @@ though OpenProject itself doesn't retain it.
   Each date is the start of that day, so a segment is one day's progress; today
   is a dashed live point. A pace strip shows what is left and the days left, a day strip
   under the chart opens each day's stories, and Versions is a side sheet.
+- **My board** — `myboard.html`: your assigned tasks in Now / Next / Later / Ready to close lanes, today's hours, recent tasks, and a panel to change status and log time in one tap.
 - **Burndown button** — "Show burndown chart" next to + Create on work-package
   lists opens the current sprint's burndown in a drawer over the page and starts
   tracking that sprint; on by default, switch in Settings.
