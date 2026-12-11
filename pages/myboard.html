@@ -64,8 +64,7 @@
     .rchip { font: inherit; font-size: 12px; padding: 2px 10px; border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--border2); cursor: pointer; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .rchip:hover { border-color: var(--accent2); }
 
-    #layout { display: grid; grid-template-columns: minmax(0, 1fr) 0; gap: var(--space-md); align-items: start; }
-    #layout.has-panel { grid-template-columns: minmax(0, 1fr) 320px; }
+    #layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-md); align-items: start; }
     #lanes { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
     .seg { display: inline-flex; } .seg .ctrl { border-radius: 0; } .seg .ctrl:first-child { border-radius: 6px 0 0 6px; } .seg .ctrl:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
     .seg .ctrl.on { background: var(--accent-bg); color: var(--accent); border-color: var(--accent2); position: relative; }
@@ -91,6 +90,8 @@
     .lr.wait { opacity: .6; pointer-events: none; }
     .modal-bg { position: fixed; inset: 0; z-index: 600; background: rgba(0,0,0,.45); display: grid; place-items: center; }
     .modal { width: min(380px, 92vw); background: var(--surface2); border: 1px solid var(--border2); border-radius: 12px; padding: var(--space-md); display: flex; flex-direction: column; gap: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.4); }
+    .modal.wide { width: min(640px, 94vw); max-height: 80vh; } .modal.wide .plist { overflow: auto; display: flex; flex-direction: column; min-height: 120px; }
+    .fw-row { display: flex; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--border); } .fw-t { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--text-sm); }
     .modal .row { display: flex; gap: 8px; } .hint.bad { color: var(--red); }
     .lh .bdg { font-weight: 400; }
     .stp { flex: none; font: inherit; font-size: var(--text-xs); padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border2); background: var(--surface2); color: var(--text2); cursor: pointer; white-space: nowrap; }
@@ -99,14 +100,20 @@
     .stp.done { background: var(--met-bg); color: var(--green); border-color: transparent; }
     .stp.busy { opacity: .6; }
     .lh .stp { font-weight: 400; }
-    .circ:hover { border-color: var(--accent2); }
+
     button.av { padding: 0; font-family: inherit; cursor: pointer; } button.av:hover { border-color: var(--accent2); }
     .lh .av { margin-left: 4px; } .lh .circ { margin-right: 2px; }
     .rename { flex: 1; min-width: 0; font-weight: 400; }
     .pop { position: fixed; z-index: 400; width: 300px; max-height: 70vh; overflow: auto; background: var(--surface2); border: 1px solid var(--border2); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.35); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
     .pop .ptitle { font-weight: 600; } .pop .plist { display: flex; flex-direction: column; max-height: 260px; overflow: auto; }
+    .pop .pi { position: relative; }
+    .pop .plist .pi.on { background: color-mix(in srgb, var(--accent2) 18%, var(--surface)); box-shadow: inset 0 0 0 2px var(--accent2); padding-right: 32px; font-weight: 600; }
+    .pop .plist .pi.on::after { content: '✓'; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; border-radius: 50%; background: var(--accent2); color: #fff; font-size: 13px; line-height: 20px; text-align: center; }
+    .prow { padding: 4px 6px; border-radius: 6px; background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+    .prow { display: flex; gap: 6px; align-items: center; } .prow .pt { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--text-sm); } .prow .d-h { width: 64px; flex: none; }
+    .pop [hidden] { display: none !important; }
     .pop .pi { text-align: left; font: inherit; font-size: var(--text-sm); background: none; border: 0; border-radius: 6px; padding: 5px 8px; color: var(--text); cursor: pointer; }
-    .pop .pi:hover, .pop .pi.on { background: var(--accent-bg); } .pop .pform { display: flex; flex-direction: column; gap: 6px; } .pop .pform[hidden] { display: none; }
+    .pop .pi:hover { background: var(--accent-bg); } .pop .pform { display: flex; flex-direction: column; gap: 6px; } .pop .pform[hidden] { display: none; }
     .pop .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .av { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-bg); color: var(--accent); font-size: 10px; font-weight: 600; display: grid; place-items: center; }
     .av.none { background: none; border: 1px dashed var(--border2); color: var(--muted); }
@@ -150,8 +157,19 @@
     .addrow { display: flex; gap: 6px; align-items: center; }
     .addrow .ctrl:first-child { flex: 1; min-width: 0; }
     .bdg.who { background: var(--accent-bg); color: var(--accent); }
-    #panel { position: sticky; top: 76px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: var(--space-sm); display: none; flex-direction: column; gap: var(--space-sm); }
+    #side { display: flex; flex-direction: column; gap: var(--space-sm); position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow-y: auto; overflow-x: hidden; min-width: 0; }
+    #finder .hint, #panel .hint { overflow-wrap: anywhere; }
+    #panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: var(--space-sm); display: none; flex-direction: column; gap: var(--space-sm); }
     #layout.has-panel #panel { display: flex; }
+    #finder { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-sm); }
+    #finder .row { display: flex; gap: 6px; align-items: center; } #finder select { flex: 1; min-width: 0; }
+    .fw-g { border: 1px solid var(--border); border-radius: 8px; margin-bottom: var(--space-xs); }
+    .fw-h, .fw-k { display: flex; gap: 8px; align-items: center; padding: 6px 8px; } .fw-h { background: var(--surface2); border-radius: 8px 8px 0 0; font-weight: 600; } .fw-k { border-top: 1px solid var(--border); padding-left: 18px; }
+    .fw-spin { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border: 2px solid var(--accent2); border-right-color: transparent; border-radius: 50%; animation: rot .7s linear infinite; vertical-align: -1px; }
+    .fw-sk .fw-h, .fw-sk .fw-k { padding: 10px 8px; }
+    .fw-h .fold { background: none; border: 0; cursor: pointer; color: var(--muted); padding: 0 2px; }
+    .fw-a { color: inherit; text-decoration: none; } .fw-a:hover { text-decoration: underline; color: var(--accent2); }
+    .fw-t { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--text-sm); } .fw-h .fw-t .hint { font-weight: 400; }
     #panel h2 { font-size: var(--text-lg); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
     #panel .sec { border-top: 1px solid var(--border); padding-top: var(--space-sm); display: flex; flex-direction: column; gap: 6px; }
     #panel .sec b { font-size: var(--text-sm); }
@@ -173,7 +191,7 @@
     #toast.bad { border-color: var(--red); } #toast[hidden] { display: none; }
     .hint { color: var(--muted); font-size: var(--text-xs); }
 
-    @media (max-width: 1100px) { #lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); } #layout.has-panel { grid-template-columns: 1fr; } #panel { position: static; } }
+    @media (max-width: 1100px) { #lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); } #layout { grid-template-columns: 1fr; } #side { position: static; max-height: none; } }
   </style>
 </head>
 <body data-page="myboard">
@@ -183,6 +201,7 @@
     <div class="tb-actions">
       <input type="search" id="q" class="ctrl" placeholder="Search ( / )" aria-label="Search tasks" style="width:170px" />
       <select id="sprint" class="ctrl" autocomplete="off" aria-label="Sprint"><option value="">All sprints</option></select>
+      <select id="team" class="ctrl" autocomplete="off" aria-label="Team"><option value="">All teams</option></select>
       <select id="proj" class="ctrl" autocomplete="off" aria-label="Project"><option value="">All projects</option></select>
       <span id="views" class="seg" role="group" aria-label="View"><button type="button" class="ctrl" data-view="list">List</button><button type="button" class="ctrl" data-view="board">Board</button></span>
       <button type="button" id="refresh" class="ctrl">Refresh</button>
@@ -194,9 +213,12 @@
     <section id="recent" hidden aria-label="Recently worked on"></section>
     <div id="layout">
       <section id="lanes" aria-label="Tasks by what to do next"></section>
-      <aside id="panel" aria-label="Task details"></aside>
+      <div id="side">
+        <aside id="panel" aria-label="Task details"></aside>
+        <aside id="finder" aria-label="Find work"></aside>
+      </div>
     </div>
-    <p class="hint">Drag a task to another column of its story to change its status. Hover a task for ✓ (done) and ✕ (delete); + Add task creates one under a story. Keys: j / k select, l log time, r done, / search, Esc close.</p>
+    <p class="hint">Drag a task to another column of its story to change its status. Click the status pill to change status; hover a task for ✕ (delete); + Add task creates one under a story. Keys: j / k select, l log time, / search, Esc close.</p>
   </main>
   <div id="prog" hidden><i></i></div>
   <div id="toast" hidden role="status"></div>

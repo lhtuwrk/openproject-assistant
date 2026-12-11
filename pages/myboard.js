@@ -4,8 +4,8 @@
 // writes only on an explicit action (log time, status, drag to a lane).
 
 import {
-  fetchMyBoardWorkPackages, fetchChildrenOf, fetchWorkPackagesByIds, fetchStatuses, fetchAllowedStatuses, patchWorkPackage,
-  fetchChildWorkPackages, fetchAvailableAssignees, fetchEditForm, createWorkPackage, deleteWorkPackage, fetchTaskTypeHref, fetchMyUserId, boardRow, fetchTimeEntryForm, createTimeEntry, sprintCalendar,
+  fetchMyBoardWorkPackages, fetchChildrenOf, fetchWorkPackagesByIds, searchOpenWorkPackages, fetchStatuses, patchWorkPackage,
+  fetchAvailableAssignees, fetchSprintVersions, fetchSprintStoriesPage, fetchUnassignedChildren, fetchEditForm, createWorkPackage, deleteWorkPackage, fetchTaskTypeHref, fetchMyUserId, boardRow, fetchTimeEntryForm, createTimeEntry, sprintCalendar,
 } from '../shared/api.js';
 import { todayStr, DAILY_TARGET, sprintHours } from '../shared/me.js';
 import { requireHost } from '../shared/config.js';
@@ -20,13 +20,10 @@ const COLS = [
   { key: 'doing', label: 'In progress' },
   { key: 'done',  label: 'Done' },
 ];
-// The status a column stands for, tried in order against what the task's workflow allows.
-const COL_PICK = {
-  todo:  [/^new/i, /^(open|to ?do|specified|confirmed|scheduled)/i],
-  doing: [/progress/i],
-  done:  [/^resolved/i, /^(done|closed)/i],
-  rejected: [/^rejected/i],
-};
+// The only statuses the board sets, in flow order. Their ids come from the cached status list,
+// so opening a menu asks OpenProject for nothing; a step the workflow forbids is refused on save.
+const STATUS_SET = [/^new$/i, /^specified$/i, /^in ?progress$/i, /^resolved$/i, /^rejected$/i];
+const COL_STATUS = { todo: STATUS_SET[0], doing: STATUS_SET[2], done: STATUS_SET[3], rejected: STATUS_SET[4] };
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,8 +32,8 @@ const dayNum = s => { const [y, m, d] = s.split('-').map(Number); return Date.UT
 const daysBetween = (a, b) => Math.round(dayNum(b) - dayNum(a));
 
 const state = {
-  pending: new Set(), loaded: false, view: 'list', fold: new Set(), dragGid: '', rows: [], kids: [], byId: new Map(), parents: new Map(), closed: new Map(), cfg: {}, panelFor: null, seq: 0,
-  todayHours: 0, tracker: null, adding: null, addText: '', recent: [], selected: null, search: '', project: '', sprint: '', dragging: null, dirty: false,
+  statusList: [], me: null, pending: new Set(), loaded: false, view: 'list', fold: new Set(), dragGid: '', rows: [], kids: [], byId: new Map(), parents: new Map(), closed: new Map(), cfg: {}, panelFor: null, seq: 0,
+  todayHours: 0, tracker: null, adding: null, addText: '', recent: [], selected: null, search: '', team: 'Rocket', project: 'Credit Utility', sprint: '', dragging: null, dirty: false,
 };
 
 // ─── classification ────────────────────────────────────────────────────────────
@@ -72,6 +69,9 @@ const currentSprintName = () => currentSprintInfo().name;
 
 /** "Current sprint" is the work package's own sprint, or for a task the sprint of the story
  *  or bug above it. Due dates play no part: work for a later sprint stays out. */
+/** The team in a sprint's name: "Rocket 26.12.B" is Rocket's. */
+const teamOfVersion = v => String(v ?? '').replace(/\s*\d{2}\.\d{2}\.[AB]\s*$/i, '').trim();
+const inTeam = r => { const t = teamOfVersion(sprintOf(r)); return !state.team || !t || t.toLowerCase() === state.team.toLowerCase(); };
 const inCurrentSprint = r => sprintOf(r).endsWith(currentSprintName());
 const inSprint = r => !state.sprint || (state.sprint === CURRENT ? inCurrentSprint(r) : sprintOf(r) === state.sprint);
 
@@ -116,10 +116,10 @@ function visibleGroups(all) {
   const out = [];
   for (const g of all) {
     if (g.head) {
-      if (inSprint(g.head) && (!state.project || g.head.project === state.project)
+      if (inSprint(g.head) && inTeam(g.head) && (!state.project || g.head.project === state.project)
         && (!q || [g.head, ...g.tasks].some(r => textOf(r).includes(q)))) out.push(g);
     } else {
-      const tasks = g.tasks.filter(t => inSprint(t) && (!state.project || t.project === state.project) && (!q || textOf(t).includes(q)));
+      const tasks = g.tasks.filter(t => inSprint(t) && inTeam(t) && (!state.project || t.project === state.project) && (!q || textOf(t).includes(q)));
       if (tasks.length) out.push({ ...g, tasks });
     }
   }
@@ -139,12 +139,8 @@ function badges(r, today, inColumn = false) {
 }
 
 /** Hover buttons on a row: mark done, delete. */
-/** Hover buttons, the same on a task, story and bug: start, done, reject, back to New, delete. */
-const actions = r => {
-  const c = colOf(r), open = !isResolved(r);
-  const b = (act, glyph, title, cls = '') => `<button type="button" class="ab${cls}" data-act="${act}" title="${title}" aria-label="${title}">${glyph}</button>`;
-  return `<span class="acts">${c === 'todo' ? b('start', '▶', 'Start (in progress)') : ''}${open ? b('done', '✓', 'Move to done') + b('reject', '⊘', 'Reject') : ''}${c !== 'todo' ? b('reset', '↺', 'Back to New') : ''}${r.deletable ? b('del', '✕', 'Delete', ' del') : ''}</span>`;
-};
+/** Hover buttons: only Delete. Every status change goes through the status pill. */
+const actions = r => `<span class="acts">${r.deletable ? '<button type="button" class="ab del" data-act="del" title="Delete" aria-label="Delete">✕</button>' : ''}</span>`;
 const addRow = head => (state.adding === head.id
   ? `<div class="addrow"><input class="ctrl" id="add-title" placeholder="New task title" value="${esc(state.addText)}" aria-label="New task title" /><button type="button" class="ctrl primary" data-act="add-ok">Add</button><button type="button" class="ctrl" data-act="add-no">Cancel</button></div>`
   : '<button type="button" class="addbtn" data-act="add" title="Add a task to this story">+ Add task</button>');
@@ -224,7 +220,7 @@ function render() {
 
   const counts = Object.fromEntries(COLS.map(c => [c.key, groups.reduce((n, g) => n + g.tasks.filter(t => colOf(t) === c.key).length, 0)]));
   const initials = n => (n || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
-  const circle = r => `<button type="button" class="circ ${colOf(r)}${state.pending.has(r.id) ? ' busy' : ''}" data-act="status" title="${esc(r.status)}. Click to change status" aria-label="Status ${esc(r.status)}, change"></button>`;
+  const circle = r => `<span class="circ ${colOf(r)}${state.pending.has(r.id) ? ' busy' : ''}" role="img" aria-label="${esc(r.status)}" title="${esc(r.status)}"></span>`;
   const pill = r => `<button type="button" class="stp ${colOf(r)}${state.pending.has(r.id) ? ' busy' : ''}" data-act="status" title="Change status" aria-label="Status ${esc(r.status)}, change">${esc(r.status)} <i>▾</i></button>`;
   const avatar = r => `<button type="button" class="av${r.assignee ? '' : ' none'}" data-act="assign" title="${esc(r.assignee || 'Unassigned')}: change assignee" aria-label="Change assignee">${r.assignee ? esc(initials(r.assignee)) : '+'}</button>`;
   const listRow = (g, t) => `
@@ -266,6 +262,14 @@ function render() {
 
   const anchors = all.map(g => g.head ?? g.tasks[0]);
   const projects = [...new Set(anchors.map(r => r.project))].sort();
+  if (state.project && state.loaded && !projects.includes(state.project)) { state.project = ''; $('proj').value = ''; }
+  const teams = [...new Set(anchors.map(r => teamOfVersion(sprintOf(r))).filter(Boolean))].sort();
+  if (state.team && state.loaded && !teams.some(t => t.toLowerCase() === state.team.toLowerCase())) { state.team = ''; }
+  const tsel = $('team');
+  if (tsel.options.length !== teams.length + 1) {
+    tsel.innerHTML = '<option value="">All teams</option>' + teams.map(t => `<option>${esc(t)}</option>`).join('');
+  }
+  tsel.value = teams.find(t => t.toLowerCase() === state.team.toLowerCase()) ?? '';
   const sel = $('proj');
   if (sel.options.length !== projects.length + 1) {
     sel.innerHTML = '<option value="">All projects</option>' + projects.map(p => `<option>${esc(p)}</option>`).join('');
@@ -296,20 +300,14 @@ function render() {
 }
 
 // ─── side panel ────────────────────────────────────────────────────────────────
-let panelSeq = 0;
 async function renderPanel() {
   const r = findRow(state.selected);
   if (!r) { state.selected = null; state.panelFor = null; $('layout').classList.remove('has-panel'); return; }
-  const seq = ++panelSeq;
   state.panelFor = r.id;
   const panel = $('panel');
   panel.innerHTML = `
     <div class="row"><b>#${r.id}</b><span class="hint">${esc(r.project)}</span><button type="button" class="x" id="p-close" aria-label="Close details">✕</button></div>
     <h2>${esc(r.title)}</h2>
-    <div class="row"><select class="ctrl" id="p-status" aria-label="Status"><option>${esc(r.status)}</option></select>
-      <button type="button" class="ctrl" id="p-resolve" ${isResolved(r) ? 'hidden' : ''}>Done</button></div>
-    <div class="row"><select class="ctrl" id="p-assignee" aria-label="Assignee"><option>${esc(r.assignee || 'Unassigned')}</option></select>
-      <button type="button" class="ctrl" id="p-me">Assign to me</button></div>
     <div class="sec"><b>Log time</b>
       <input class="ctrl" type="date" id="p-date" value="${todayStr()}" max="${todayStr()}" aria-label="Date" />
       <div class="row">${CHIP_HOURS.map(h => `<button type="button" class="chipbtn" data-h="${h}">${h}</button>`).join('')}</div>
@@ -317,31 +315,8 @@ async function renderPanel() {
       <input class="ctrl" id="p-note" placeholder="Comment (optional)" aria-label="Comment" />
       <div class="row"><button type="button" class="ctrl primary" id="p-log">Log time</button><span class="hint" id="p-spent">${r.spent != null ? `${fmtH(r.spent)}${r.estimate ? ` of ${fmtH(r.estimate)}` : ''} h so far` : ''}</span></div>
     </div>
-    <div class="sec"><b>Subtasks</b><div id="p-kids" class="hint">Loading…</div></div>
     <a href="${BACKLOG_URL}/work_packages/${r.id}" target="_blank" rel="noopener">Open in OpenProject ↗</a>`;
 
-  fetchAllowedStatuses(r.id).then(list => {
-    if (seq !== panelSeq) return;
-    const s = $('p-status');
-    s.innerHTML = [{ href: '', name: r.status }, ...list.filter(v => v.name !== r.status)]
-      .map(v => `<option value="${esc(v.href)}"${v.name === r.status ? ' selected' : ''}>${esc(v.name)}</option>`).join('');
-    s.dataset.ready = '1';
-  }).catch(() => {});
-  fetchAvailableAssignees(r.projectId).then(users => {
-    if (seq !== panelSeq) return;
-    const s = $('p-assignee');
-    const cur = r.assigneeId ? users.find(u => u.href.endsWith(`/${r.assigneeId}`)) : null;
-    s.innerHTML = `<option value="__none"${cur ? '' : ' selected'}>${esc(cur ? 'Unassigned' : (r.assignee || 'Unassigned'))}</option>`
-      + users.map(u => `<option value="${esc(u.href)}"${cur?.href === u.href ? ' selected' : ''}>${esc(u.name)}</option>`).join('');
-    s.dataset.ready = '1';
-  }).catch(e => { if (seq === panelSeq) $('p-assignee').title = `Could not load assignees: ${e.message}`; });
-  fetchChildWorkPackages(r.id).then(kids => {
-    if (seq !== panelSeq) return;
-    const done = kids.filter(k => state.closed.get(k._links?.status?.title) || /^resolved/i.test(k._links?.status?.title ?? '')).length;
-    $('p-kids').innerHTML = kids.length
-      ? `${done} / ${kids.length} done<br>` + kids.slice(0, 8).map(k => `· ${esc(k.subject)} <span class="hint">(${esc(k._links?.status?.title ?? '')})</span>`).join('<br>')
-      : 'None.';
-  }).catch(() => { if (seq === panelSeq) $('p-kids').textContent = ''; });
 }
 
 function syncSelection() {
@@ -482,7 +457,7 @@ function parseHours(s) {
   return Number.isFinite(n) && n > 0 && n <= 24 ? n : 0;
 }
 
-async function logTime(id, hours, comment, spentOn = todayStr()) {
+async function logTime(id, hours, comment, spentOn = todayStr(), quiet = false) {
   const form = await fetchTimeEntryForm(id, spentOn);
   await createTimeEntry({ wpId: id, spentOn, hours, linkKey: form.linkKey, activityHref: form.defaultHref ?? form.activities[0]?.href, comment });
   const r = findRow(id);
@@ -492,6 +467,7 @@ async function logTime(id, hours, comment, spentOn = todayStr()) {
   if ($('p-spent') && r) $('p-spent').textContent = `${fmtH(r.spent)}${r.estimate ? ` of ${fmtH(r.estimate)}` : ''} h so far`;
   const lg = $('p-log'); if (lg) lg.disabled = false;
   if (!state.recent.some(x => x.id === id) && r) state.recent = [{ id, title: r.title }, ...state.recent].slice(0, 5);
+  if (quiet) return;
   toast(`Logged ${fmtH(hours)} h on #${id}${spentOn === todayStr() ? '' : ` for ${spentOn}`}`);
   render();
   loadTracker();
@@ -511,10 +487,8 @@ async function moveTo(id, col) {
   const label = COLS.find(c => c.key === col)?.label ?? col;
   state.pending.add(id); render();   // the status circle spins until OpenProject answers
   try {
-    const list = await fetchAllowedStatuses(id);
-    let target = null;
-    for (const re of COL_PICK[col]) { target = list.find(v => re.test(v.name)); if (target) break; }
-    if (!target) throw new Error(`"${label}" is not a next step from ${before}. Allowed: ${list.map(v => v.name).join(', ') || 'none'}.`);
+    const target = (await settingStatuses()).find(v => COL_STATUS[col].test(v.name));
+    if (!target) throw new Error(`The "${label}" status was not found in OpenProject.`);
     const extra = resolving(target) ? await fixedForResolve(r) : {};
     if (!extra) return;   // cancelled
     await patchWorkPackage(id, { ...extra, _links: { status: { href: target.href } } });
@@ -525,8 +499,6 @@ async function moveTo(id, col) {
     state.pending.delete(id); render();
   }
 }
-
-const resolveWp = id => moveTo(id, 'done');
 
 /** Sets the assignee (href '' or '__none' clears it), then reloads: the item may leave or join your board. */
 async function assignTo(id, href) {
@@ -560,10 +532,12 @@ async function renameWp(id, subject) {
 
 /** The day's log form: pick a story or task, then hours and a comment. */
 function openDayLog(anchor, date) {
-  const cand = [...state.byId.values()].filter(r => isStory(r) && !isClosed(r));   // stories and bugs only, no tasks
+  // What the board shows, and nothing fetched: the stories and bugs of the groups on screen.
+  const cand = visibleGroups(buildGroups()).map(g => g.head).filter(h => h && !isClosed(h));
+  let found = [], searchSeq = 0, timer;
   const rank = new Map(state.recent.map((r, i) => [r.id, i]));
   cand.sort((a, b) => (rank.get(a.id) ?? 99) - (rank.get(b.id) ?? 99) || a.project.localeCompare(b.project) || a.title.localeCompare(b.title));
-  let chosen = null;
+  const picked = new Map();   // id → row, in the order they were ticked
   const el = openPop(anchor, `
     <div class="ptitle">Log time · ${esc(date)}</div>
     <input class="ctrl psearch" placeholder="Search a story or bug" aria-label="Search" />
@@ -571,49 +545,79 @@ function openDayLog(anchor, date) {
     <div class="pform" hidden>
       <div class="chosen"></div>
       <div class="row">${CHIP_HOURS.map(h => `<button type="button" class="chipbtn" data-h="${h}">${h}</button>`).join('')}</div>
-      <input class="ctrl" id="d-hours" placeholder="Hours, e.g. 1.5 or 1:30" aria-label="Hours" />
-      <input class="ctrl" id="d-note" placeholder="Comment (optional)" aria-label="Comment" />
-      <div class="row"><button type="button" class="ctrl primary" id="d-log">Log time</button><button type="button" class="ctrl" id="d-back">Back</button></div>
+      <input class="ctrl" id="d-note" placeholder="Comment for all (optional)" aria-label="Comment" />
+      <div class="row"><button type="button" class="ctrl primary" id="d-log">Log time</button><button type="button" class="ctrl" id="d-clear">Clear</button></div>
     </div>`);
+  const row = (r, tag = '') => `<button type="button" class="pi${picked.has(r.id) ? ' on' : ''}" aria-pressed="${picked.has(r.id)}" data-id="${r.id}"><span class="type">${esc(r.type)}</span>${esc(r.title)} <span class="hint">#${r.id}${tag}</span></button>`;
+  let lastHours = null;
+  const paintPicked = () => {
+    const form = el.querySelector('.pform');
+    form.hidden = !picked.size;
+    const keep = new Map([...form.querySelectorAll('.d-h')].map(i => [i.dataset.id, i.value]));
+    el.querySelector('.chosen').innerHTML = [...picked.values()].map(r => `<div class="prow"><span class="pt"><span class="type">${esc(r.type)}</span>${esc(r.title)} <span class="hint">#${r.id}</span></span><input class="ctrl d-h" data-id="${r.id}" value="${esc(keep.get(r.id) ?? '')}" placeholder="h" aria-label="Hours for #${r.id}" /><button type="button" class="x" data-drop="${r.id}" aria-label="Remove">✕</button></div>`).join('');
+    const total = [...form.querySelectorAll('.d-h')].reduce((n, i) => n + (parseHours(i.value) || 0), 0);
+    $('d-log').textContent = picked.size > 1 ? `Log time on ${picked.size} items${total ? ` · ${fmtH(total)} h` : ''}` : 'Log time';
+  };
   const paint = () => {
     const q = el.querySelector('.psearch').value.trim().toLowerCase();
-    const list = cand.filter(r => !q || `${r.id} ${r.title}`.toLowerCase().includes(q)).slice(0, 40);
-    el.querySelector('.plist').innerHTML = list.length
-      ? list.map(r => `<button type="button" class="pi" data-id="${r.id}"><span class="type">${esc(r.type)}</span>${esc(r.title)} <span class="hint">#${r.id}${rank.has(r.id) ? ' · recent' : ''}</span></button>`).join('')
-      : '<div class="hint">Nothing matches.</div>';
+    const onBoard = cand.filter(r => !q || `${r.id} ${r.title}`.toLowerCase().includes(q)).slice(0, 40);
+    const have = new Set(onBoard.map(r => r.id));
+    const more = found.filter(r => !have.has(r.id));
+    el.querySelector('.plist').innerHTML = (onBoard.map(r => row(r, rank.has(r.id) ? ' · recent' : '')).join('')
+      + (more.length ? `<div class="hint">Other matches</div>${more.map(r => row(r)).join('')}` : ''))
+      || `<div class="hint">${q.length >= 2 ? 'Searching…' : 'Nothing on the board. Type to search OpenProject.'}</div>`;
+  };
+  // Other stories and bugs are fetched only once the person types, after a short pause.
+  const search = () => {
+    const q = el.querySelector('.psearch').value.trim();
+    clearTimeout(timer); found = [];
+    if (q.length < 2) { paint(); return; }
+    paint();
+    const mine = ++searchSeq;
+    timer = setTimeout(async () => {
+      try { const rows = (await searchOpenWorkPackages(q)).filter(r => isStory(r) && !isClosed(r)); if (mine === searchSeq && popEl === el) { found = rows; paint(); } }
+      catch { if (mine === searchSeq && popEl === el) el.querySelector('.plist').innerHTML = '<div class="hint">Search failed. Try again.</div>'; }
+    }, 350);
   };
   paint();
-  el.querySelector('.psearch').addEventListener('input', paint);
+  el.querySelector('.psearch').addEventListener('input', () => { paint(); search(); });
   el.querySelector('.psearch').focus();
   el.addEventListener('click', async e => {
     const pi = e.target.closest('.pi');
     if (pi) {
-      chosen = findRow(pi.dataset.id);
-      el.querySelector('.chosen').innerHTML = `<span class="type">${esc(chosen.type)}</span>${esc(chosen.title)} <span class="hint">#${chosen.id}</span>`;
-      el.querySelector('.pform').hidden = false;
-      el.querySelector('.plist').hidden = true; el.querySelector('.psearch').hidden = true;
-      $('d-hours').focus();
+      const r = findRow(pi.dataset.id) ?? found.find(x => x.id === pi.dataset.id);
+      if (picked.has(r.id)) picked.delete(r.id); else picked.set(r.id, r);
+      paint(); paintPicked();
+      if (picked.has(r.id)) el.querySelector(`.d-h[data-id="${r.id}"]`)?.focus();
       return;
     }
-    if (e.target.dataset.h) { $('d-hours').value = e.target.dataset.h; $('d-hours').focus(); return; }
-    if (e.target.id === 'd-back') { el.querySelector('.pform').hidden = true; el.querySelector('.plist').hidden = false; el.querySelector('.psearch').hidden = false; return; }
+    if (e.target.dataset.drop) { picked.delete(e.target.dataset.drop); paint(); paintPicked(); return; }
+    if (e.target.id === 'd-clear') { picked.clear(); paint(); paintPicked(); return; }
+    if (e.target.dataset.h) {
+      const t = lastHours && el.contains(lastHours) ? lastHours : el.querySelector('.d-h');
+      if (t) { t.value = e.target.dataset.h; t.focus(); paintPicked(); }
+      return;
+    }
     if (e.target.id === 'd-log') {
-      const h = parseHours($('d-hours').value);
-      if (!h) { toast('Enter hours, like 0.5 or 1:30', true); return; }
+      const jobs = [...el.querySelectorAll('.d-h')].map(i => ({ id: i.dataset.id, h: parseHours(i.value), input: i }));
+      const bad = jobs.find(x => !x.h);
+      if (bad) { bad.input.setAttribute('aria-invalid', 'true'); bad.input.focus(); toast('Enter hours for every item, like 0.5 or 1:30', true); return; }
       e.target.disabled = true;
-      try { const note = $('d-note').value.trim(); await logTime(chosen.id, h, note, date); closePop(); }
-      catch (err) { toast(`Could not log time: ${friendly(err)}`, true, chosen.id); e.target.disabled = false; }
+      const note = $('d-note').value.trim(), failed = [];
+      let done = 0, sum = 0;
+      for (const x of jobs) {
+        try { await logTime(x.id, x.h, note, date, true); done++; sum += x.h; picked.delete(x.id); }
+        catch (err) { failed.push(`#${x.id}: ${friendly(err)}`); }
+      }
+      e.target.disabled = false;
+      if (done) { toast(`Logged ${fmtH(sum)} h on ${done} item${done > 1 ? 's' : ''}${date === todayStr() ? '' : ` for ${date}`}`); render(); loadTracker(); }
+      if (failed.length) { toast(`Could not log ${failed.join('; ')}`, true); paint(); paintPicked(); }
+      else closePop();
     }
   });
-  el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'd-hours') $('d-log').click(); });
-}
-
-async function setStatus(id, href, name = '') {
-  const extra = resolving({ name }) ? await fixedForResolve(findRow(id)) : {};
-  if (!extra) { state.panelFor = null; renderPanel(); return; }   // cancelled: put the old status back
-  await patchWorkPackage(id, { ...extra, _links: { status: { href } } });
-  await load(true);
-  toast(`#${id} updated`);
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('d-h')) $('d-log').click(); });
+  el.addEventListener('focusin', e => { if (e.target.classList.contains('d-h')) lastHours = e.target; });
+  el.addEventListener('input', e => { if (e.target.classList.contains('d-h')) paintPicked(); });
 }
 
 async function removeWp(id) {
@@ -649,6 +653,173 @@ async function addTask(headId) {
   } catch (e) { toast(`Could not create the task: ${e.message}`, true); }
 }
 
+// ─── Find work: a sidebar to pick up work in a sprint ──────────────────────────
+// Unassigned stories and bugs of the sprint, with their unassigned tasks; or the stories one
+// person holds. One request for the sprint's stories, then one more for the tasks under them.
+const fw = { allVersions: [], extra: [], extraQ: '', noLocal: false, scope: '', who: '__none', q: '', stories: [], tasks: new Map(), loaded: false, tasksLoaded: false, error: '', seq: 0, built: false };
+
+function buildFinder() {
+  if (fw.built) return;
+  fw.built = true;
+  $('finder').innerHTML = `
+    <div class="row"><b>Find work</b><span class="hint">Unassigned in the sprint</span></div>
+    <div class="row"><select class="ctrl" id="fw-sprint" aria-label="Sprint version"><option>Loading…</option></select>
+      <select class="ctrl" id="fw-who" aria-label="Assigned to"><option value="__none">Unassigned</option></select></div>
+    <input class="ctrl" id="fw-q" type="search" placeholder="Filter by title" aria-label="Filter by title" />
+    <div id="fw-list"></div>`;
+}
+
+/** The sprint versions of the last, current and next sprint, as the team named them ("Rocket 26.12.B"). */
+async function pickVersions() {
+  const names = sprintCalendar(todayStr(), { past: 1, future: 1 }).map(x => x.name);
+  const all = await fetchSprintVersions(names);
+  const mineOnly = v => !state.team || teamOfVersion(v.name).toLowerCase() === state.team.toLowerCase();
+  fw.allVersions = all.filter(mineOnly);
+  const labels = [...new Set(fw.allVersions.map(v => v.name))].sort().reverse();
+  const cur = currentSprintName();
+  if (!labels.includes(fw.scope)) fw.scope = labels.find(n => n.endsWith(cur)) ?? labels[0] ?? '';
+  const sel = $('fw-sprint');
+  sel.innerHTML = labels.length ? labels.map(n => `<option value="${esc(n)}"${n === fw.scope ? ' selected' : ''}>${esc(n)}${n.endsWith(cur) ? ' (current)' : ''}</option>`).join('') : '<option value="">No version found</option>';
+}
+
+async function loadFind() {
+  const mine = ++fw.seq;
+  Object.assign(fw, { more: false, page: 1, versions: [], stories: [], tasks: new Map(), open: new Set(), loading: new Set(), loaded: false, tasksLoaded: true, error: '' });
+  paintFind();
+  try {
+    await pickVersions();
+    fw.versions = fw.allVersions.filter(v => v.name === fw.scope);
+    fw.page = 0; fw.more = fw.versions.length > 0;
+    await pullStories(mine);
+    if (mine !== fw.seq) return;
+    fw.loaded = true;
+    paintFind();
+  } catch (e) { if (mine === fw.seq) { fw.error = `Could not load the sprint's work. ${String(friendly(e)).slice(0, 80)}`; fw.loaded = fw.tasksLoaded = true; paintFind(); } }
+}
+
+/** Pages of 20 hold mostly tasks, so read on until a few more stories turned up (or there is no more). */
+async function pullStories(mine, want = 8) {
+  let added = 0;
+  for (let n = 0; n < 6 && fw.more && added < want; n++) {
+    const got = await fetchSprintStoriesPage(fw.versions, { page: fw.page + 1, assigneeId: fw.who === '__none' ? null : fw.who });
+    if (mine !== fw.seq) return;
+    fw.page++; fw.more = got.more;
+    const fresh = got.rows.filter(r => isStory(r) && !fw.stories.some(s => s.id === r.id));
+    fw.stories.push(...fresh); added += fresh.length;
+  }
+}
+
+let fwBusy = false;
+async function loadMoreStories() {
+  if (fwBusy || !fw.more || !fw.loaded) return;
+  fwBusy = true;
+  const mine = fw.seq;
+  try { await pullStories(mine); } catch (e) { fw.more = false; toast(`Could not load more: ${friendly(e)}`, true); }
+  fwBusy = false;
+  if (mine === fw.seq) paintFind();
+}
+
+// Load the next page when the end of the list scrolls into view.
+const fwObserver = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) loadMoreStories(); }, { root: $('side'), rootMargin: '120px' });
+
+// Tasks are fetched only when a story is opened, one request for that story.
+async function openStory(id) {
+  if (fw.open.has(id)) { fw.open.delete(id); paintFind(); return; }
+  fw.open.add(id);
+  if (!fw.tasks.has(id)) {
+    fw.loading.add(id); paintFind();
+    const mine = fw.seq;
+    try {
+      const kids = await fetchUnassignedChildren([id]);
+      if (mine !== fw.seq) return;
+      fw.tasks.set(id, kids.filter(t => WANTED_TYPE.test(t.type) && !isStory(t)));
+    } catch (e) { fw.open.delete(id); toast(`Could not load tasks: ${friendly(e)}`, true); }
+    fw.loading.delete(id);
+  }
+  paintFind();
+}
+
+function paintFind() {
+  if (!fw.built) return;
+  // The people who hold stories in this sprint (from the one request, nothing extra).
+  const people = new Map([...state.rows, ...state.kids].filter(r => r.assigneeId && r.assigneeId !== state.me).map(r => [r.assigneeId, r.assignee]));
+  const who = $('fw-who');
+  const opts = ['<option value="__none">Unassigned</option>', ...[...people].sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`)].join('');
+  if (who.dataset.sig !== opts) { who.innerHTML = opts; who.dataset.sig = opts; }
+  who.value = people.has(fw.who) || fw.who === '__none' ? fw.who : '__none';
+  fw.who = who.value;
+
+  const list = $('fw-list'), q = fw.q.trim().toLowerCase();
+  const hit = r => !q || `${r.id} ${r.title}`.toLowerCase().includes(q);
+  const take = (r, label = 'Assign to me') => `<button type="button" class="ctrl" data-take="${r.id}">${label}</button>`;
+  const head = (r, extra) => `<div class="fw-h"><div class="fw-t"><span class="type">${esc(r.type)}</span><a class="fw-a" href="${BACKLOG_URL}/work_packages/${r.id}" target="_blank" rel="noopener">${esc(r.title)}</a><div class="hint">#${r.id} · ${esc(r.project)} · ${esc(r.status)}${r.assignee ? ` · ${esc(r.assignee)}` : ' · Unassigned'}</div></div>${extra}</div>`;
+  const myId = state.me;
+  let html = '';
+  if (fw.who === '__none') {
+    for (const s of [...fw.stories].sort((a, b) => prioRank(a.priority) - prioRank(b.priority))) {
+      if (q && !hit(s)) continue;
+      const isOpen = fw.open.has(s.id);
+      const tasks = (fw.tasks.get(s.id) ?? []).filter(t => !state.byId.has(t.id) || state.byId.get(t.id).assigneeId !== myId);
+      const body = !isOpen ? '' : fw.loading.has(s.id) ? '<div class="fw-k"><span class="fw-spin"></span> <span class="hint">Loading tasks…</span></div>'
+        : tasks.length ? tasks.map(t => `<div class="fw-k"><div class="fw-t"><span class="type">${esc(t.type)}</span><a class="fw-a" href="${BACKLOG_URL}/work_packages/${t.id}" target="_blank" rel="noopener">${esc(t.title)}</a><div class="hint">#${t.id}</div></div>${take(t)}</div>`).join('')
+        : '<div class="fw-k"><span class="hint">No unassigned tasks.</span></div>';
+      html += `<div class="fw-g"><div class="fw-h"><button type="button" class="fold" data-open="${s.id}" aria-expanded="${isOpen}" aria-label="Show tasks">${isOpen ? '▾' : '▸'}</button><div class="fw-t"><span class="type">${esc(s.type)}</span><a class="fw-a" href="${BACKLOG_URL}/work_packages/${s.id}" target="_blank" rel="noopener">${esc(s.title)}</a><div class="hint">#${s.id} · ${esc(s.project)} · ${esc(s.status)}${s.assignee ? ` · ${esc(s.assignee)}` : ' · Unassigned'}</div></div>${!s.assigneeId ? take(s) : ''}</div>${body}</div>`;
+    }
+  } else {
+    for (const s of fw.stories.filter(r => r.assigneeId === fw.who && hit(r)).sort((a, b) => prioRank(a.priority) - prioRank(b.priority))) html += `<div class="fw-g">${head(s, take(s, 'Take over'))}</div>`;
+  }
+  // Nothing preloaded matches: ask OpenProject once the person has stopped typing.
+  fw.noLocal = fw.who === '__none' && q.length >= 2 && fw.loaded && !html;
+  const more = fw.who === '__none' && fw.extraQ === q ? fw.extra.filter(r => !fw.stories.some(s => s.id === r.id) && !state.byId.has(r.id)) : [];
+  if (more.length) html += `<div class="hint">More from OpenProject</div>` + more.map(s => `<div class="fw-g">${head(s, take(s))}</div>`).join('');
+  const skel = '<div class="fw-sk">' + [60, 80, 45].map(w => `<div class="fw-g"><div class="fw-h"><i class="sk-b" style="width:${w}%"></i></div><div class="fw-k"><i class="sk-b" style="width:${w - 15}%"></i></div></div>`).join('') + '</div>';
+  const foot = !fw.loaded ? skel
+    : fw.error ? `<div class="hint bad">${esc(fw.error)}</div>`
+    : fw.more ? '<div id="fw-more" class="hint"><span class="fw-spin"></span> Loading more…</div>' : '';
+  fwObserver.disconnect();
+  list.innerHTML = (html || (fw.loaded && !fw.error && !fw.more ? '<div class="hint">Nothing here.</div>' : '')) + foot;
+  const end = $('fw-more');
+  if (end) fwObserver.observe(end);
+}
+
+$('finder').addEventListener('click', async e => {
+  const op = e.target.closest?.('[data-open]');
+  if (op) { openStory(op.dataset.open); return; }
+  const id = e.target.dataset?.take;
+  if (!id) return;
+  e.target.disabled = true;
+  try {
+    state.me ??= await fetchMyUserId();
+    await patchWorkPackage(id, { _links: { assignee: { href: `/api/v3/users/${state.me}` } } });
+    const story = fw.stories.find(r => r.id === id);
+    if (story) { story.assigneeId = state.me; story.assignee = 'You'; }
+    for (const [p, list] of fw.tasks) fw.tasks.set(p, list.filter(t => t.id !== id));
+    paintFind();
+    toast(`#${id} is yours now`);
+    load(true);
+  } catch (err) { e.target.disabled = false; toast(`Could not assign #${id}: ${friendly(err)}`, true, id); }
+});
+$('finder').addEventListener('change', e => {
+  if (e.target.id === 'fw-who') { fw.who = e.target.value; loadFind(); }
+  if (e.target.id === 'fw-sprint') { fw.scope = e.target.value; loadFind(); }
+});
+let fwTimer;
+$('finder').addEventListener('input', e => {
+  if (e.target.id !== 'fw-q') return;
+  fw.q = e.target.value; paintFind();
+  clearTimeout(fwTimer);
+  const q = fw.q.trim().toLowerCase();
+  if (!fw.noLocal) return;
+  fwTimer = setTimeout(async () => {
+    try {
+      const rows = (await searchOpenWorkPackages(fw.q.trim())).filter(r => isStory(r) && !r.assigneeId);
+      if (fw.q.trim().toLowerCase() !== q) return;
+      fw.extra = rows; fw.extraQ = q; paintFind();
+    } catch (err) { toast(`Search failed: ${friendly(err)}`, true); }
+  }, 400);
+});
+$('finder').addEventListener('keydown', e => e.stopPropagation());
+
 // ─── data ──────────────────────────────────────────────────────────────────────
 /** The parents of the board's tasks that aren't on the board themselves (a story someone
  *  else owns), up to three levels, so a task can take its story's or bug's sprint. */
@@ -663,6 +834,13 @@ async function loadParents(rows) {
     want = [...new Set(got.filter(p => !isStory(p)).map(p => p.parentId).filter(Boolean))].filter(id => !known.has(id) && !parents.has(id));
   }
   return parents;
+}
+
+/** The five statuses the board sets, with hrefs, from the cached list (no request once loaded). */
+async function settingStatuses() {
+  if (!state.statusList.length) state.statusList = await getStatuses();
+  return STATUS_SET.map(re => state.statusList.find(x => re.test(x.name.trim()))).filter(Boolean)
+    .map(x => ({ href: `/api/v3/statuses/${x.id}`, name: x.name }));
 }
 
 /** Statuses with ids, from storage when under a day old. */
@@ -685,6 +863,7 @@ async function load(afterWrite = false) {
   const trackerP = afterWrite && state.tracker ? Promise.resolve() : loadTracker();
   try {
     const statuses = await getStatuses().catch(() => []);
+    state.statusList = statuses;
     state.closed = new Map(statuses.map(s => [s.name, s.isClosed]));
     // Open statuses plus Resolved (which may count as closed in OpenProject but still needs closing).
     const ids = statuses.filter(s => !s.isClosed || /^resolved/i.test(s.name)).map(s => s.id);
@@ -705,6 +884,7 @@ async function load(afterWrite = false) {
     reindex();
     state.loaded = true;
     render();
+    if (!afterWrite) { buildFinder(); loadFind(); }   // unassigned work of the sprint, for the sidebar
     await trackerP;
     if (seq === state.seq) render();
   } catch (e) {
@@ -724,10 +904,11 @@ $('lanes').addEventListener('click', async e => {
     if (act === 'status') {
       pickMenu(btn, async () => {
         const r = findRow(id);
-        const list = await fetchAllowedStatuses(id);
-        return [{ value: '', label: r.status, on: true }, ...list.filter(v => v.name !== r.status).map(v => ({ value: v.href, label: v.name, href: v.href, name: v.name }))];
+        const list = await settingStatuses();
+        const cur = list.some(v => v.name === r.status) ? [] : [{ label: r.status, on: true }];
+        return [...cur, ...list.map(v => ({ label: v.name, href: v.href, name: v.name, on: v.name === r.status }))];
       }, async it => {
-        if (!it.href) return;
+        if (!it.href || it.on) return;
         try { await applyStatus(id, it); } catch (err) { toast(`Could not move #${id}: ${friendly(err)}`, true, id); }
       });
       return;
@@ -744,27 +925,8 @@ $('lanes').addEventListener('click', async e => {
       }, { search: true });
       return;
     }
-    if (act === 'reset') {
-      try { await moveTo(id, 'todo'); } catch (err) { toast(`Could not reopen #${id}: ${friendly(err)}`, true, id); }
-      return;
-    }
-    if (act === 'start') {
-      try { await moveTo(id, 'doing'); } catch (err) { toast(`Could not start #${id}: ${friendly(err)}`, true, id); }
-      return;
-    }
-    if (act === 'reject') {
-      btn.disabled = true;
-      try { await moveTo(id, 'rejected'); } catch (err) { btn.disabled = false; toast(`Could not reject #${id}: ${friendly(err)}`, true, id); }
-      return;
-    }
     if (act === 'fold') { const k = btn.closest('[data-id]').dataset.id; state.fold.has(k) ? state.fold.delete(k) : state.fold.add(k); render(); return; }
-    if (act === 'cycle') {
-      const r = findRow(id);
-      if (r) try { await moveTo(id, { todo: 'doing', doing: 'done', done: 'todo' }[colOf(r)]); } catch (err) { toast(`Could not move #${id}: ${friendly(err)}`, true, id); }
-      return;
-    }
-    if (act === 'done') { btn.disabled = true; try { await resolveWp(id); } catch (err) { btn.disabled = false; toast(`Could not move #${id} to done: ${friendly(err)}`, true, id); } }
-    else if (act === 'del') await removeWp(id);
+    if (act === 'del') await removeWp(id);
     else if (act === 'add') { state.adding = id; state.addText = ''; render(); $('add-title')?.focus(); }
     else if (act === 'add-no') { state.adding = null; state.addText = ''; render(); }
     else if (act === 'add-ok') await addTask(id);
@@ -802,13 +964,6 @@ $('lanes').addEventListener('dblclick', e => {
   };
   inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') finish(false); ev.stopPropagation(); });
   inp.addEventListener('blur', () => finish(true));
-});
-$('lanes').addEventListener('contextmenu', e => {
-  const c = e.target.closest('.circ');
-  if (!c) return;
-  e.preventDefault();
-  const orig = c.dataset.act;
-  c.dataset.act = 'status'; c.click(); c.dataset.act = orig;
 });
 $('tracker').addEventListener('click', e => {
   const d = e.target.closest('.day[data-date]');
@@ -870,37 +1025,18 @@ $('panel').addEventListener('click', async e => {
     await logTime(id, h, $('p-note').value.trim(), d); }
     catch (err) { toast(`Could not log time: ${err.message}`, true); t.disabled = false; }
   }
-  if (t.id === 'p-me') {
-    t.disabled = true;
-    try { const me = await fetchMyUserId(); await assignTo(id, `/api/v3/users/${me}`); }
-    catch (err) { toast(`Could not assign #${id}: ${friendly(err)}`, true, id); t.disabled = false; }
-    return;
-  }
-  if (t.id === 'p-resolve') {
-    t.disabled = true;
-    try { await resolveWp(id); } catch (err) { toast(`Could not resolve #${id}: ${friendly(err)}`, true, id); t.disabled = false; }
-  }
-});
-$('panel').addEventListener('change', async e => {
-  if (e.target.id === 'p-assignee') {
-    try { await assignTo(state.selected, e.target.value); }
-    catch (err) { toast(`Could not assign #${state.selected}: ${friendly(err)}`, true, state.selected); state.panelFor = null; renderPanel(); }
-    return;
-  }
-  if (e.target.id !== 'p-status' || !e.target.value) return;
-  try { await setStatus(state.selected, e.target.value, e.target.selectedOptions[0]?.text ?? ''); }
-  catch (err) { toast(`Could not change the status: ${err.message}`, true); renderPanel(); }
 });
 $('panel').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'p-hours') $('p-log').click(); });
 
 $('q').addEventListener('input', e => { state.search = e.target.value; render(); });
 $('lanes').addEventListener('click', e => {
   if (e.target.id !== 'clear-filters') return;
-  state.sprint = ''; state.project = ''; state.search = '';
+  state.sprint = ''; state.project = ''; state.team = ''; state.search = '';
   $('q').value = ''; $('proj').value = ''; $('sprint').value = '';
   state.cfg = { ...state.cfg, sprint: '' }; chrome.storage.local.set({ [CFG_KEY]: state.cfg });
   render();
 });
+$('team').addEventListener('change', e => { state.team = e.target.value; render(); if (fw.built) loadFind(); });
 $('proj').addEventListener('change', e => { state.project = e.target.value; render(); });
 $('sprint').addEventListener('change', e => { state.sprint = e.target.value; state.cfg = { ...state.cfg, sprint: state.sprint }; chrome.storage.local.set({ [CFG_KEY]: state.cfg }); render(); });
 $('refresh').addEventListener('click', () => load());
@@ -924,7 +1060,6 @@ document.addEventListener('keydown', e => {
     const next = cards[Math.max(0, Math.min(cards.length - 1, i + (e.key === 'j' ? 1 : -1)))];
     if (next) { state.selected = next.dataset.id; render(); document.querySelector(`[data-id="${state.selected}"]`)?.scrollIntoView({ block: 'nearest' }); }
   } else if (e.key === 'l' && state.selected) { e.preventDefault(); $('p-hours')?.focus(); }
-  else if (e.key === 'r' && state.selected) $('p-resolve')?.click();
 });
 
 const stored = (await chrome.storage.local.get(CFG_KEY))[CFG_KEY];
