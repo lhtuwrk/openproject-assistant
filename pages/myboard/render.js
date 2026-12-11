@@ -100,10 +100,9 @@ export function render() {
   const avatar = r => `<button type="button" class="av${r.assignee ? '' : ' none'}" data-act="assign" title="${esc(r.assignee || 'Unassigned')}: change assignee" aria-label="Change assignee">${r.assignee ? esc(initials(r.assignee)) : '+'}</button>`;
   const listRow = (g, t) => `
         <div class="lr${state.pending.has(t.id) ? ' wait' : ''}${state.selected === t.id ? ' sel' : ''}${g.mineIds.has(t.id) ? '' : ' other'}${colOf(t) === 'done' ? ' fin' : ''}" data-id="${t.id}" tabindex="0">
-          ${circle(t)}<span class="rid">${t.id}</span><span class="rt">${esc(t.title)}</span>
+          ${actions({ ...t, status: colOf(t) === 'done' ? 'Resolved' : t.status })}${circle(t)}<span class="rid">${t.id}</span><span class="rt">${esc(t.title)}</span>
           <span class="rm">${badges(t, today, 'list')}</span>${pill(t)}
           ${avatar(t)}
-          ${actions({ ...t, status: colOf(t) === 'done' ? 'Resolved' : t.status })}
         </div>`;
   const listGroup = g => {
     const done = g.tasks.filter(t => colOf(t) === 'done').length;

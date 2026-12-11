@@ -75,7 +75,10 @@
     .lr .rid { color: var(--muted); font-family: var(--font-mono); font-size: var(--text-xs); width: 48px; flex: none; }
     .lr .rt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lr .rm { display: flex; gap: 6px; flex: none; }
-    .lr .acts, .lh .acts { float: none; margin: 0; } .lr:hover .acts, .lh:hover .acts { display: inline-flex; }
+    /* The delete button sits at the far left and always takes its room, so nothing shifts under the pointer
+       when it appears and it can never land where the status pill or avatar was. */
+    .lr .acts, .lh .acts { float: none; margin: 0; }
+    .lr .acts { display: inline-flex; visibility: hidden; flex: none; width: 22px; } .lr:hover .acts { visibility: visible; }
     .circ { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1.6px solid var(--muted); background: none; padding: 0; cursor: pointer; }
     .circ.doing { border-color: var(--accent2); background: conic-gradient(var(--accent2) 0 50%, transparent 0); }
     .circ.done { border-color: var(--green); background: var(--green); }
