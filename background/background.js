@@ -773,7 +773,17 @@ async function rebuildVersionDays(v, settings, dates, firstDate, today) {
   return saved;
 }
 
-async function reconstructMissingDays() {
+const RECON_AT_PREFIX = '__blm_recon_at__';
+const TODAY_REFRESH_MS = 30 * 60 * 1000;   // today's burn detail is re-read from every story's activity at most this often
+
+let reconRun = null;
+/** One run at a time: a second caller (startup, reload, Sync now) joins the one in flight. */
+function reconstructMissingDays(force = false) {
+  reconRun ??= doReconstruct(force).finally(() => { reconRun = null; });
+  return reconRun;
+}
+
+async function doReconstruct(force) {
   if (!(await burndownEnabled())) return;
   await trackCurrentSprint();
   const tracked  = await getTracked();
@@ -808,8 +818,14 @@ async function reconstructMissingDays() {
     });
     if (!missing.length) continue;
 
+    // A rebuild re-reads the activity of every story in the sprint, so a reload or a browser start
+    // shortly after the last one does not repeat it. Sync now and the midnight alarm still do.
+    const atKey = RECON_AT_PREFIX + v.versionName;
+    if (!force && Date.now() - (all[atKey] ?? 0) < TODAY_REFRESH_MS) continue;
+
     try {
       reconstructed += await rebuildVersionDays(v, settings, missing, allDates[0], today);
+      await chrome.storage.local.set({ [atKey]: Date.now() });
     } catch {
       // Skip this version silently; next alarm will retry
     }
@@ -1054,7 +1070,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === ALARM_LOOKBACK)    stepLookBack();
   if (alarm.name === ALARM_RECONSTRUCT) {
     await cleanupExpiredSprints();      // daily purge, just after midnight ICT
-    reconstructMissingDays();
+    reconstructMissingDays(true);
   }
 });
 
@@ -1066,7 +1082,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === 'sync-now') {
     sendResponse({ started: true });
     // Reconstruction refreshes today with its burn detail; live sync then covers versions without a start date
-    reconstructMissingDays().then(() => syncTracked());
+    reconstructMissingDays(!msg.auto).then(() => syncTracked());   // opening a list page (auto) respects the 30-minute limit; a button press forces
   }
   // The floating assistant's button greys out while the local Claude bridge is down; a content
   // script can't reach the bridge itself (its CORS answer only allows extension origins).

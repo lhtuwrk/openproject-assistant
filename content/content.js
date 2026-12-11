@@ -66,7 +66,7 @@ function maybeSync() {
   }
   lastSyncTriggerAt = now;
   if (!isContextValid()) return;
-  try { chrome.runtime.sendMessage({ type: 'sync-now' }); } catch { /* sw may be asleep */ }
+  try { chrome.runtime.sendMessage({ type: 'sync-now', auto: true }); } catch { /* sw may be asleep */ }
   console.log('[BacklogMonitor] Background sync triggered.');
 }
 

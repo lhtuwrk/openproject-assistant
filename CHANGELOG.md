@@ -81,6 +81,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - iOS style: the sidebar on work-package pages showed two scrollbars side by side; only the list's own slim bar is left.
 - UI 2.0 (glass): the soft background and the floating work-package table now show in light mode too, the detail tabs (Overview, Activity…) are no longer cut in half, and in dark mode the page buttons, the view title, the pinned-sprint chips and the comment box no longer show white boxes or bright borders.
 - Jira style: editing an existing time entry's Hours in the My time card no longer double-counts it as new time on top of what was already logged for that day — the card now shows the real change, not the entry's whole value again.
+- Burndown sync no longer re-reads every story's activity each time the browser starts, the extension reloads or a backlog list page opens: a sprint is rebuilt at most every 30 minutes, one rebuild runs at a time, and Sync now and the midnight run still force it.
 
 ## [1.6.2] - 2026-10-30
 
