@@ -1,6 +1,6 @@
 // shell.js — builds the dashboard rail (brand · profile · nav · foot) on every
 // dashboard page. The page says which nav item is current with
-// <body data-page="settings|burndown|timelog|planning">.
+// <body data-page="settings|burndown|myboard|timelog|planning">.
 
 import { ME_KEY, AVATAR_KEY, refreshMe, paintAvatar, currentSprint, sprintHours } from './me.js';
 
@@ -16,12 +16,14 @@ const ICONS = {
   settings: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   burndown: '<path d="M3 3v18h18"/><path d="M7 7l4 4 3-2 5 6"/>',
   timelog:  '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M12 13v3l2 1"/>',
+  myboard:  '<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/>',
   planning: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   package:  '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
 };
 const NAV = [
   { page: 'settings', href: 'dashboard.html', label: 'Settings' },
   { page: 'burndown', href: 'viewer.html',    label: 'Burndown' },
+  { page: 'myboard',  href: 'myboard.html',   label: 'My board' },
   { page: 'timelog',  href: 'timelog.html',   label: 'Time log' },
   { page: 'planning', href: 'planning.html',  label: 'Planning' },
   { page: 'package',  href: 'package.html',   label: 'Package' },

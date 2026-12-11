@@ -48,7 +48,7 @@ async function withTimeout(timeoutMs, label, fn) {
   }
 }
 
-async function apiFetch(path, { timeoutMs = READ_TIMEOUT_MS, signal } = {}) {
+async function apiFetch(path, { timeoutMs = READ_TIMEOUT_MS, signal, detail = false } = {}) {
   if (!signal && inflightGets.has(path)) return structuredClone(await inflightGets.get(path));
 
   const run = withTimeout(timeoutMs, path, async () => {
@@ -65,7 +65,11 @@ async function apiFetch(path, { timeoutMs = READ_TIMEOUT_MS, signal } = {}) {
       throw err;
     }
 
-    if (!res.ok) throw new Error(`HTTP ${res.status} for ${path}`);
+    if (!res.ok) {
+      // Only callers that ask (My board) get OpenProject's own message; everyone else keeps the short form.
+      const msg = detail ? await res.json().then(b => b?.message ?? '', () => '') : '';
+      throw new Error(msg ? `${msg} (HTTP ${res.status})` : `HTTP ${res.status} for ${path}`);
+    }
     return res.json();
   });
 
@@ -297,6 +301,19 @@ async function apiWrite(method, path, body, { timeoutMs = WRITE_TIMEOUT_MS, sign
  */
 export function createWorkPackage(body) {
   return apiWrite('POST', '/api/v3/work_packages', body);
+}
+
+/** Deletes a work package (and, in OpenProject, the work packages under it). */
+export function deleteWorkPackage(wpId) {
+  return apiWrite('DELETE', `/api/v3/work_packages/${wpId}`);
+}
+
+/** The href of the Task type a project allows, or null. */
+export async function fetchTaskTypeHref(projectId) {
+  const { schema } = await fetchCreateForm(projectId);
+  const allowed = schema.type?._embedded?.allowedValues ?? schema.type?._links?.allowedValues ?? [];
+  const t = allowed.find(v => /^task$/i.test(v.name ?? v.title ?? ''));
+  return t?._links?.self?.href ?? t?.href ?? null;
 }
 
 /**
@@ -575,12 +592,136 @@ export async function fetchMyOpenWorkPackages() {
   return (data._embedded?.elements ?? []).map(wpRow);
 }
 
+/** A work package as the My board shows it: wpRow plus dates, priority and status flags. */
+export const boardRow = wp => ({
+  ...wpRow(wp),
+  due: wp.dueDate ?? '', start: wp.startDate ?? '',
+  priority: wp._links?.priority?.title ?? '',
+  parentId: idFromHref(wp._links?.parent?.href),
+  deletable: !!wp._links?.delete,
+});
+
+/** Every status with its id and whether it counts as closed (a handful of rows). */
+export async function fetchStatuses() {
+  const d = await apiFetch('/api/v3/statuses');
+  return (d._embedded?.elements ?? []).map(s => ({ id: String(s.id), name: s.name ?? '', isClosed: !!s.isClosed }));
+}
+
+/**
+ * The work packages assigned to the signed-in user in the given statuses, in one narrow
+ * request (the server does the filtering, so only what the board shows comes back).
+ * @param {string[]} statusIds
+ * @returns {Promise<Array>}  boardRow()s
+ */
+export async function fetchMyBoardWorkPackages(statusIds) {
+  const filters = encodeURIComponent(JSON.stringify([
+    { assignee: { operator: '=', values: ['me'] } },
+    { status:   { operator: '=', values: statusIds.map(String) } },
+  ]));
+  const sort = encodeURIComponent('[["updatedAt","desc"]]');
+  const items = await collectPages(
+    offset => `/api/v3/work_packages?filters=${filters}&sortBy=${sort}&pageSize=20&offset=${offset}`, 20, 15);
+  return items.map(boardRow);
+}
+
+/**
+ * The direct children, in the given statuses, of several work packages (the tasks under
+ * the stories and bugs on the board), whoever they are assigned to.
+ * @param {string[]} parentIds
+ * @param {string[]} statusIds
+ * @returns {Promise<Array>}  boardRow()s
+ */
+export async function fetchChildrenOf(parentIds, statusIds) {
+  const out = [];
+  for (let i = 0; i < parentIds.length; i += 40) {
+    const filters = encodeURIComponent(JSON.stringify([
+      { parent: { operator: '=', values: parentIds.slice(i, i + 40).map(String) } },
+      { status: { operator: '=', values: statusIds.map(String) } },
+    ]));
+    const items = await collectPages(offset => `/api/v3/work_packages?filters=${filters}&pageSize=20&offset=${offset}`, 20, 30);
+    out.push(...items.map(boardRow));
+  }
+  return out;
+}
+
+/** The signed-in user's latest time entries (one request, newest day first). */
+export async function fetchMyRecentTime(from, to, pageSize = 20) {
+  const filters = encodeURIComponent(JSON.stringify([
+    { user:    { operator: '=',   values: ['me'] } },
+    { spentOn: { operator: '<>d', values: [from, to] } },
+  ]));
+  const sort = encodeURIComponent('[["spentOn","desc"]]');
+  const d = await apiFetch(`/api/v3/time_entries?filters=${filters}&sortBy=${sort}&pageSize=${pageSize}`);
+  return (d._embedded?.elements ?? []).map(timeEntryRow);
+}
+
+/** The versions (all projects) whose name ends with a sprint name such as "26.12.B", with their project. */
+export async function fetchSprintVersions(sprintNames) {
+  const KEY = '__blm_sprint_versions', DAY = 864e5, id = [].concat(sprintNames).join('|');
+  const store = (await chrome.storage.local.get(KEY))[KEY] ?? {};
+  const hit = store[id];
+  if (hit && Date.now() - hit.at < DAY && hit.versions.length && hit.versions[0].name !== undefined) return hit.versions;
+  const d = await apiFetch('/api/v3/versions?pageSize=500', { detail: true });   // OpenProject can't filter versions by name
+  const versions = (d._embedded?.elements ?? [])
+    .filter(v => [].concat(sprintNames).some(n => String(v.name ?? '').endsWith(n)))
+    .map(v => ({ id: String(v.id), name: String(v.name), projectId: idFromHref(v._links?.definingProject?.href) }))
+    .filter(v => v.projectId);
+  store[id] = { at: Date.now(), versions };
+  await chrome.storage.local.set({ [KEY]: store });
+  return versions;
+}
+
+/** One page (20) of open work in the given sprint versions, newest first. `assigneeId` null = unassigned,
+ *  '' = anyone. A version filter is only valid inside its defining project, so one request per version. */
+export async function fetchSprintStoriesPage(versions, { page = 1, assigneeId = null, size = 20 } = {}) {
+  const per = await Promise.all(versions.map(async v => {
+    const f = [
+      { version_id: { operator: '=', values: [v.id] } },
+      { status:     { operator: 'o', values: [] } },
+    ];
+    if (assigneeId === null) f.push({ assignee: { operator: '!*', values: [] } });
+    else if (assigneeId) f.push({ assignee: { operator: '=', values: [String(assigneeId)] } });
+    const sort = encodeURIComponent('[["updatedAt","desc"]]');
+    const d = await apiFetch(`/api/v3/projects/${v.projectId}/work_packages?filters=${encodeURIComponent(JSON.stringify(f))}&sortBy=${sort}&pageSize=${size}&offset=${page}`, { detail: true });
+    return { rows: d._embedded?.elements ?? [], more: (d.total ?? 0) > page * size };
+  }));
+  const seen = new Map();
+  for (const wp of per.flatMap(p => p.rows)) seen.set(String(wp.id), wp);
+  return { rows: [...seen.values()].map(boardRow), more: per.some(p => p.more) };
+}
+
+/** Open work packages nobody is assigned to, directly under the given parents. */
+export async function fetchUnassignedChildren(parentIds) {
+  const out = [];
+  for (let i = 0; i < parentIds.length; i += 40) {
+    const filters = encodeURIComponent(JSON.stringify([
+      { parent:   { operator: '=',  values: parentIds.slice(i, i + 40).map(String) } },
+      { assignee: { operator: '!*', values: [] } },
+      { status:   { operator: 'o',  values: [] } },
+    ]));
+    const items = await collectPages(offset => `/api/v3/work_packages?filters=${filters}&pageSize=20&offset=${offset}`, 20, 10);
+    out.push(...items.map(boardRow));
+  }
+  return out;
+}
+
+/** Open work packages whose title contains `text`, newest first (one request, up to 20). */
+export async function searchOpenWorkPackages(text) {
+  const filters = encodeURIComponent(JSON.stringify([
+    { subject: { operator: '~', values: [text] } },
+    { status:  { operator: 'o', values: [] } },
+  ]));
+  const sort = encodeURIComponent('[["updatedAt","desc"]]');
+  const d = await apiFetch(`/api/v3/work_packages?filters=${filters}&sortBy=${sort}&pageSize=20`);
+  return (d._embedded?.elements ?? []).map(boardRow);
+}
+
 /** Full rows (project, type, status, sprint) for known work package ids. */
 export async function fetchWorkPackagesByIds(ids) {
   if (!ids.length) return [];
   const filters = encodeURIComponent(JSON.stringify([{ id: { operator: '=', values: ids.map(String) } }]));
   const data = await apiFetch(`/api/v3/work_packages?pageSize=${ids.length}&filters=${filters}`);
-  return (data._embedded?.elements ?? []).map(wpRow);
+  return (data._embedded?.elements ?? []).map(boardRow);
 }
 
 /** Every time entry logged on one work package (all users), for its running total. */

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [1.6.3]
 
 ### Added
+- A new My board page (in the rail): your assigned tasks in lanes — Now (overdue, due soon, in progress), Next (due this sprint), Later, and Ready to close (resolved) — with today's logged hours against 8, an overdue count, a strip of your recently worked-on tasks, and a side panel to change status, log time in one tap (0.25, 0.5, 1, 2 h or your own), resolve, and see subtasks. Drag a card to Now (due today), Next (due on the sprint's last day) or Ready to close (resolves it). Keys: j / k, l, r, /. It reads your saved My tasks list (set its id on the page; leave it empty for every open task assigned to you).
 - The work-package list keeps its row checkboxes, now with a bar over the ticked rows: Move to another version, Resolve, and add a release to Fixed in version. Right-click still offers Defer.
 - Planning: in All stories, tick several stories (or a whole level, or shift-click a range) and plan, defer or reset them all at once, with one Undo.
 - Planning: All stories shows each story's points as an editable field.

@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <script src="../shared/theme.js"></script>
+  <script src="../shared/rail-prefs.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My board · Backlog Monitor</title>
+  <link rel="stylesheet" href="../shared/tokens.css" />
+  <link rel="stylesheet" href="../shared/shell.css" />
+  <style>
+    /* Hallmark · genre: modern-minimal · macrostructure: Workbench (app) · page: My board · design-system: design.md · designed-as-app */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { min-height: 100vh; font-size: var(--text-md); }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+    #top-bar {
+      position: sticky; top: 0; z-index: 100; min-height: 60px; background: var(--bg); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); padding: var(--space-sm) var(--space-xl);
+    }
+    .tb-sub { color: var(--muted); font-size: var(--text-sm); }
+    .tb-actions { display: flex; align-items: center; gap: 7px; margin-left: auto; flex-wrap: wrap; }
+    .ctrl {
+      background: var(--overlay); color: var(--text); border: 1px solid var(--border2); border-radius: 4px;
+      padding: 4px 9px; font: inherit; font-size: 12px; height: 30px; color-scheme: var(--scheme); max-width: 100%;
+    }
+    select.ctrl { cursor: pointer; }
+    select.ctrl option { background-color: var(--surface); color: var(--text); }
+    .ctrl:hover:not(:disabled) { border-color: var(--subtle); }
+    .ctrl:focus-visible { border-color: var(--focus); }
+    .ctrl:disabled { opacity: .5; cursor: not-allowed; }
+    button.ctrl { cursor: pointer; }
+    button.ctrl.primary { background: var(--accent2); border-color: var(--accent2); color: var(--on-accent); }
+    button.ctrl.primary:hover:not(:disabled) { background: var(--accent2-hover); }
+
+    main { padding: var(--space-md) var(--space-xl) var(--space-2xl); display: flex; flex-direction: column; gap: var(--space-md); }
+
+    #stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-xs); }
+    .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: var(--space-xs) var(--space-sm); }
+    .stat .k { font-size: var(--text-xs); color: var(--muted); }
+    .stat .v { font-size: var(--text-xl); font-weight: 600; font-family: var(--font-mono); margin-top: 2px; }
+    .stat.bad { border-color: var(--red); } .stat.bad .v { color: var(--red); }
+    .stat .meter { height: 4px; border-radius: 2px; background: var(--surface2); margin-top: 6px; overflow: hidden; }
+    .stat .meter i { display: block; height: 100%; background: var(--accent2); }
+    .stat .meter i.met { background: var(--green); }
+    button.stat { text-align: left; font: inherit; color: inherit; cursor: pointer; }
+    button.stat:hover, button.stat.on { border-color: var(--accent2); }
+
+    #tracker { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: var(--space-xs) var(--space-sm); display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+    #tracker[hidden] { display: none; }
+    #tracker .tk { font-size: var(--text-sm); display: flex; flex-direction: row; align-items: baseline; gap: 6px; flex-wrap: wrap; background: none; border: 0; padding: 0; cursor: default; }
+    #tracker .tk b { font-family: var(--font-mono); font-size: var(--text-lg); }
+    #tracker .tk small { margin-left: auto; color: var(--muted); font-size: var(--text-xs); }
+    .day.today { outline: 2px solid var(--accent2); outline-offset: 1px; }
+    #recent { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: var(--text-sm); color: var(--muted); }
+    #recent[hidden] { display: none; }
+    .rchip { font: inherit; font-size: 12px; padding: 2px 10px; border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--border2); cursor: pointer; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rchip:hover { border-color: var(--accent2); }
+
+    #layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-md); align-items: start; }
+    #lanes { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
+    .seg { display: inline-flex; } .seg .ctrl { border-radius: 0; } .seg .ctrl:first-child { border-radius: 6px 0 0 6px; } .seg .ctrl:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+    .seg .ctrl.on { background: var(--accent-bg); color: var(--accent); border-color: var(--accent2); position: relative; }
+    .lg { display: flex; flex-direction: column; margin-bottom: var(--space-sm); }
+    .lh { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--surface2); border-radius: 8px; font-weight: 600; cursor: pointer; }
+    .lh.sel { outline: 1px solid var(--accent2); }
+    .lh .cnt { color: var(--muted); font-weight: 400; font-family: var(--font-mono); font-size: var(--text-xs); }
+    .lh .lm { margin-left: auto; color: var(--muted); font-weight: 400; font-size: var(--text-xs); }
+    .fold { border: 0; background: none; color: var(--muted); cursor: pointer; width: 18px; padding: 0; font: inherit; }
+    .lr { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 4px 8px; border-bottom: 1px solid var(--border); cursor: pointer; }
+    .lr:hover { background: var(--surface2); }
+    .lr.sel { background: var(--accent-bg); }
+    .lr.other .rt { color: var(--text2); }
+    .lr.fin .rt { text-decoration: line-through; color: var(--muted); }
+    .lr .rid { color: var(--muted); font-family: var(--font-mono); font-size: var(--text-xs); width: 48px; flex: none; }
+    .lr .rt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lr .rm { display: flex; gap: 6px; flex: none; }
+    /* The trash can is always shown at the end of the row, so it never moves under the pointer. */
+    .lr .acts, .lh .acts { float: none; margin: 0; }
+    .lr .acts { display: inline-flex; flex: none; width: 24px; } .lr .ab.del { display: grid; place-items: center; padding: 0; border-color: transparent; background: none; color: var(--muted); } .lr:hover .ab.del { color: var(--text); }
+    .circ { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1.6px solid var(--muted); background: none; padding: 0; cursor: pointer; }
+    .circ.doing { border-color: var(--accent2); background: conic-gradient(var(--accent2) 0 50%, transparent 0); }
+    .circ.done { border-color: var(--green); background: var(--green); }
+    .circ.busy { border-color: var(--accent2); background: none; border-right-color: transparent; animation: rot .7s linear infinite; }
+    .lr.wait { opacity: .6; pointer-events: none; }
+    .modal-bg { position: fixed; inset: 0; z-index: 600; background: rgba(0,0,0,.45); display: grid; place-items: center; }
+    .modal { width: min(380px, 92vw); background: var(--surface2); border: 1px solid var(--border2); border-radius: 12px; padding: var(--space-md); display: flex; flex-direction: column; gap: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.4); }
+    .modal.wide { width: min(640px, 94vw); max-height: 80vh; } .modal.wide .plist { overflow: auto; display: flex; flex-direction: column; min-height: 120px; }
+    .fw-row { display: flex; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--border); } .fw-t { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--text-sm); }
+    .modal .row { display: flex; gap: 8px; } .hint.bad { color: var(--red); }
+    .lh .bdg { font-weight: 400; }
+    .stp { flex: none; font: inherit; font-size: var(--text-xs); padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border2); background: var(--surface2); color: var(--text2); cursor: pointer; white-space: nowrap; }
+    .stp i { font-style: normal; color: var(--muted); } .stp:hover { border-color: var(--accent2); color: var(--text); }
+    .stp.doing { background: var(--accent-bg); color: var(--accent); border-color: transparent; }
+    .stp.done { background: var(--met-bg); color: var(--green); border-color: transparent; }
+    .stp.busy { opacity: .6; }
+    .lh .stp { font-weight: 400; }
+
+    button.av { padding: 0; font-family: inherit; cursor: pointer; } button.av:hover { border-color: var(--accent2); }
+    .lh .av { margin-left: 4px; } .lh .circ { margin-right: 2px; }
+    .rename { flex: 1; min-width: 0; font-weight: 400; }
+    .pop { position: absolute; z-index: 400; width: 300px; max-height: 70vh; overflow: auto; background: var(--surface2); border: 1px solid var(--border2); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.35); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+    #tracker .cal { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+    .ccol { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .chead { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 6px; border: 1px solid var(--border); border-radius: 6px; font-size: var(--text-xs); color: var(--muted); }
+    .chead b { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text); font-weight: 600; }
+    .ccol.met .chead, .ccol.over .chead { background: var(--met-bg); border-color: var(--green); } .ccol.under .chead { background: var(--warn-row-bg); border-color: var(--warn); }
+    .ccol.miss .chead { background: var(--miss-bg); border-color: var(--red); } .ccol.miss .chead b { color: var(--red); } .ccol.today .chead { box-shadow: 0 0 0 2px var(--accent2); }
+    .cbody { --hpx: 18px; position: relative; display: flex; flex-direction: column; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer;
+      background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--hpx) - 1px), color-mix(in srgb, var(--border) 60%, transparent) calc(var(--hpx) - 1px) var(--hpx)); }
+    .cbody:hover:not(.future) { border-color: var(--accent2); } .cbody.future { cursor: default; opacity: .55; }
+    .ev { position: relative; flex: none; box-sizing: border-box; overflow: hidden; padding: 1px 6px 5px; border-radius: 4px; border-left: 3px solid hsl(var(--hue) 55% 45%); cursor: pointer;
+      background: color-mix(in srgb, hsl(var(--hue) 60% 50%) 22%, var(--surface)); font-size: var(--text-xs); line-height: 1.25; }
+    .ev:hover { box-shadow: 0 0 0 1px var(--accent2); } .ev.resizing { box-shadow: 0 0 0 2px var(--accent2); z-index: 2; }
+    .ev .evt { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ev .evh { color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ev .rz { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; touch-action: none; } .ev .rz::after { content: ''; position: absolute; left: 40%; right: 40%; bottom: 2px; height: 2px; border-radius: 1px; background: currentColor; opacity: .35; }
+    .pop .ptitle { font-weight: 600; } .pop .plist { display: flex; flex-direction: column; max-height: 260px; overflow: auto; }
+    .pop .pi { position: relative; }
+    .pop .plist .pi.on .pi.on { background: color-mix(in srgb, var(--accent2) 18%, var(--surface)); box-shadow: inset 0 0 0 2px var(--accent2); padding-right: 32px; font-weight: 600; }
+    .pop .plist .pi.on::after .pi.on::after { content: '✓'; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; border-radius: 50%; background: var(--accent2); color: #fff; font-size: 13px; line-height: 20px; text-align: center; }
+    .prow { padding: 4px 6px; border-radius: 6px; background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+    .prow { display: flex; gap: 6px; align-items: center; } .prow .pt { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--text-sm); } .prow .d-h { width: 64px; flex: none; }
+    .pop [hidden] { display: none !important; }
+    .pop .pi { text-align: left; font: inherit; font-size: var(--text-sm); background: none; border: 0; border-radius: 6px; padding: 5px 8px; color: var(--text); cursor: pointer; }
+    .pop .pi:hover:hover { background: var(--accent-bg); } .pop .pform { display: flex; flex-direction: column; gap: 6px; } .pop .pform[hidden][hidden] { display: none; }
+    .pop .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .av { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-bg); color: var(--accent); font-size: 10px; font-weight: 600; display: grid; place-items: center; }
+    .av.none { background: none; border: 1px dashed var(--border2); color: var(--muted); }
+    .ladd { padding: 2px 8px 2px 34px; }
+    .bhead, .cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-xs); }
+    .bhead { position: sticky; top: 60px; z-index: 50; background: var(--bg); padding: 4px 0; }
+    .ch { font-weight: 600; padding: 2px 6px; border-bottom: 2px solid var(--border2); }
+    .ch .n { color: var(--muted); font-weight: 400; font-family: var(--font-mono); margin-left: 4px; }
+    .grp { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: var(--space-xs); display: flex; flex-direction: column; gap: var(--space-xs); }
+    .cell { min-height: 56px; border-radius: 8px; padding: 4px; display: flex; flex-direction: column; gap: 6px; background: var(--bg); border: 1px dashed transparent; }
+    .cell.over { border-color: var(--accent2); background: var(--accent-bg); }
+    .empty { color: var(--muted); font-size: var(--text-sm); padding: var(--space-sm) 4px; }
+    .tk { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: var(--space-xs) var(--space-sm); display: flex; flex-direction: column; gap: 4px; cursor: grab; }
+    .tk:hover { border-color: var(--subtle); }
+    .tk.sel { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent2); }
+    .tk.moving { opacity: .45; }
+    .tk.other { background: var(--bg); }
+    .tk .kt { font-size: var(--text-sm); line-height: 1.35; overflow-wrap: anywhere; }
+    .tk.other .kt { color: var(--text2); }
+
+    .card { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: var(--space-xs) var(--space-sm); display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
+    .card:hover { border-color: var(--subtle); }
+    .card.sel { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent2); }
+    .card.moving { opacity: .5; }
+    .card .t { font-size: var(--text-md); line-height: 1.35; overflow-wrap: anywhere; }
+    .type { font-size: var(--text-2xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); margin-right: 4px; }
+    .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: var(--text-xs); color: var(--muted); }
+    .meta .id { font-family: var(--font-mono); }
+    .bdg { padding: 0 6px; border-radius: 4px; background: var(--surface2); font-size: var(--text-xs); }
+    .bdg.late { background: var(--miss-bg); color: var(--red); font-weight: 600; }
+    .bdg.soon { background: var(--warn-row-bg); color: var(--warn); font-weight: 600; }
+    .bdg.ok { background: var(--met-bg); color: var(--green); }
+
+    .card.ctx { background: var(--surface); }
+    .acts { float: right; display: none; gap: 4px; margin-left: 6px; }
+    .ghead:hover > .t > .acts, .tk:hover .acts { display: inline-flex; }
+    .ab { font: inherit; font-size: 12px; line-height: 1; width: 22px; height: 22px; border-radius: 5px; border: 1px solid var(--border2); background: var(--overlay); color: var(--text); cursor: pointer; }
+    .ab:hover { border-color: var(--green); color: var(--green); } .ab.del:hover { border-color: var(--red); color: var(--red); }
+    .addbtn { align-self: flex-start; font: inherit; font-size: var(--text-xs); background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 0; }
+    .addbtn:hover { color: var(--accent); }
+    .addrow { display: flex; gap: 6px; align-items: center; }
+    .addrow .ctrl:first-child { flex: 1; min-width: 0; }
+    .bdg.who { background: var(--accent-bg); color: var(--accent); }
+    #side { display: flex; flex-direction: column; gap: var(--space-sm); position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow-y: auto; overflow-x: hidden; min-width: 0; }
+    #finder .hint, #panel .hint { overflow-wrap: anywhere; }
+    #panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: var(--space-sm); display: none; flex-direction: column; gap: var(--space-sm); }
+    #layout.has-panel #panel { display: flex; }
+    #finder { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-sm); }
+    #finder .row { display: flex; gap: 6px; align-items: center; } #finder select { flex: 1; min-width: 0; }
+    .fw-g { border: 1px solid var(--border); border-radius: 8px; margin-bottom: var(--space-xs); }
+    .fw-h, .fw-k { display: flex; gap: 8px; align-items: center; padding: 6px 8px; } .fw-h { background: var(--surface2); border-radius: 8px 8px 0 0; font-weight: 600; } .fw-k { border-top: 1px solid var(--border); padding-left: 18px; }
+    .fw-spin { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border: 2px solid var(--accent2); border-right-color: transparent; border-radius: 50%; animation: rot .7s linear infinite; vertical-align: -1px; }
+    .fw-sk .fw-h, .fw-sk .fw-k { padding: 10px 8px; }
+    .fw-h .fold { background: none; border: 0; cursor: pointer; color: var(--muted); padding: 0 2px; }
+    .fw-a { color: inherit; text-decoration: none; } .fw-a:hover { text-decoration: underline; color: var(--accent2); }
+    .fw-t { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--text-sm); } .fw-h .fw-t .hint { font-weight: 400; }
+    #panel h2 { font-size: var(--text-lg); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+    #panel .sec { border-top: 1px solid var(--border); padding-top: var(--space-sm); display: flex; flex-direction: column; gap: 6px; }
+    #panel .sec b { font-size: var(--text-sm); }
+    #panel .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    #panel a { color: var(--accent); }
+    .chipbtn { font: inherit; font-size: 12px; padding: 2px 10px; border-radius: 999px; background: var(--overlay); color: var(--text); border: 1px solid var(--border2); cursor: pointer; }
+    .chipbtn:hover { border-color: var(--accent2); }
+    .x { margin-left: auto; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 16px; }
+    #prog { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 500; overflow: hidden; background: transparent; } #prog[hidden] { display: none; }
+    #prog i { display: block; height: 100%; width: 35%; background: var(--accent2); border-radius: 2px; animation: prog 1.1s ease-in-out infinite; }
+    @keyframes prog { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+    .sk-b, .sk-c { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--surface2) 25%, var(--border) 50%, var(--surface2) 75%); background-size: 200% 100%; animation: shim 1.3s linear infinite; }
+    .sk-c { width: 16px; height: 16px; border-radius: 50%; flex: none; }
+    @keyframes shim { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+    #refresh.spin::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: rot .7s linear infinite; vertical-align: -1px; }
+    @keyframes rot { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { #prog i, .sk-b, .sk-c, #refresh.spin::before { animation-duration: 3s; } }
+    #toast { position: fixed; right: 20px; bottom: 20px; z-index: 300; max-width: 380px; padding: 9px 14px; border-radius: 8px; background: var(--surface2); border: 1px solid var(--border2); box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+    #toast.bad { border-color: var(--red); } #toast[hidden] { display: none; }
+    .hint { color: var(--muted); font-size: var(--text-xs); }
+
+    @media (max-width: 1100px) { #lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); } #layout { grid-template-columns: 1fr; } #side { position: static; max-height: none; } }
+  </style>
+</head>
+<body data-page="myboard">
+  <header id="top-bar">
+    <h1 class="page-title">My board</h1>
+    <span class="tb-sub" id="sub"></span>
+    <div class="tb-actions">
+      <input type="search" id="q" class="ctrl" placeholder="Search ( / )" aria-label="Search tasks" style="width:170px" />
+      <select id="sprint" class="ctrl" autocomplete="off" aria-label="Sprint"><option value="">All sprints</option></select>
+      <select id="team" class="ctrl" autocomplete="off" aria-label="Team"><option value="">All teams</option></select>
+      <select id="proj" class="ctrl" autocomplete="off" aria-label="Project"><option value="">All projects</option></select>
+      <span id="views" class="seg" role="group" aria-label="View"><button type="button" class="ctrl" data-view="list">List</button><button type="button" class="ctrl" data-view="board">Board</button></span>
+      <button type="button" id="refresh" class="ctrl">Refresh</button>
+    </div>
+  </header>
+  <main>
+    <section id="stats" aria-label="Today"></section>
+    <section id="tracker" aria-label="Sprint time log"></section>
+    <section id="recent" hidden aria-label="Recently worked on"></section>
+    <div id="layout">
+      <section id="lanes" aria-label="Tasks by what to do next"></section>
+      <div id="side">
+        <aside id="panel" aria-label="Task details"></aside>
+        <aside id="finder" aria-label="Find work"></aside>
+      </div>
+    </div>
+    <p class="hint">Drag a task to another column of its story to change its status. Click the status pill to change status; hover a task for ✕ (delete); + Add task creates one under a story. Keys: j / k select, l log time, / search, Esc close.</p>
+  </main>
+  <div id="prog" hidden><i></i></div>
+  <div id="toast" hidden role="status"></div>
+  <script type="module" src="../shared/shell.js"></script>
+  <script src="../content/quick-settings-host.js"></script>
+  <script type="module" src="myboard.js"></script>
+</body>
+</html>
