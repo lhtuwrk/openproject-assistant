@@ -5146,32 +5146,55 @@ for (const type of ['mouseup', 'dragend']) window.addEventListener(type, endDrag
 window.addEventListener('blur', endDrag);   // not captured: element blurs would end the drag early
 
 // Split-view resizer. OpenProject resizes live: every mouse move re-runs Angular and lays the whole
-// list out again (85+ ms a frame on a 100-row list, about 12 fps). So the drag only moves the handle
-// (a compositor transform, 60 fps) with an accent line, and the panel takes the new width once, on
-// release. Escape cancels. The width is stored where OpenProject keeps it, so it survives a reload.
+// list out again (85+ ms a frame on a 100-row list, about 12 fps). So the drag only moves a guide
+// line (a compositor transform, 60 fps) and the panel takes the new width once, on release. Escape
+// cancels. The width is stored where OpenProject keeps it, so it survives a reload. The guide is its
+// own fixed element, not the handle: the handle sits inside the panel's scroller, which clips it as
+// soon as it moves out of the panel.
 const SPLIT_WIDTH_KEY = 'openProject-splitViewFlexBasis';
+let splitGuide = null;
+function guideLine() {
+  if (!splitGuide?.isConnected) {
+    splitGuide = document.createElement('div');
+    splitGuide.style.cssText = 'position:fixed;left:0;top:0;width:3px;margin-left:-1px;border-radius:2px;display:none;pointer-events:none;z-index:2147483000;will-change:transform;background:var(--g-accent, var(--jx-link, #2f5fe0))';
+    document.body.append(splitGuide);
+  }
+  return splitGuide;
+}
+// Inserting the guide restyles the page once; do it on hover, before the drag starts.
+document.addEventListener('pointerover', e => {
+  if (!splitGuide?.isConnected && e.target.closest?.('.work-packages--details--resizer')) guideLine();
+}, true);
 document.addEventListener('pointerdown', e => {
   const grip = e.button === 0 && e.target.closest?.('.work-packages--details--resizer .work-packages--resizer');
   const panel = grip && document.querySelector('.work-packages-partitioned-page--content-right');
   if (!panel) return;
   e.preventDefault();            // no compatibility mousedown: OpenProject's own live drag never starts
   e.stopImmediatePropagation();
-  const w0 = panel.getBoundingClientRect().width;
+  const rect = panel.getBoundingClientRect();
+  const w0 = rect.width;
   const room = panel.parentElement.getBoundingClientRect().width;
-  const lo = Math.min(320, w0), hi = Math.max(w0, room - 360);   // never shrink the list or panel below ~320px (unless already there)
+  const lo = Math.min(320, w0), hi = Math.max(w0, room - 360);   // keep the list and the panel at least ~320px (unless already smaller)
   let dx = 0, raf = 0;
-  try { grip.setPointerCapture(e.pointerId); } catch { /* keeps working while the pointer stays over the handle */ }
-  grip.style.willChange = 'transform';
-  grip.style.setProperty('background', 'linear-gradient(var(--g-accent, var(--jx-link, #2f5fe0)), var(--g-accent, var(--jx-link, #2f5fe0))) center / 2px 100% no-repeat', 'important');
+  const guide = guideLine();
+  guide.style.top = rect.top + 'px';
+  guide.style.height = rect.height + 'px';
+  guide.style.transform = `translateX(${rect.left}px)`;
+  guide.style.display = 'block';
+  try { grip.setPointerCapture(e.pointerId); } catch { /* the window listeners below still end the drag */ }
   const move = ev => {
     dx = Math.min(w0 - lo, Math.max(w0 - hi, ev.clientX - e.clientX));
-    if (!raf) raf = requestAnimationFrame(() => { raf = 0; grip.style.transform = `translateX(${dx}px)`; });
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; guide.style.transform = `translateX(${rect.left + dx}px)`; });
   };
   const done = ev => {
-    for (const [t, f] of [['pointermove', move], ['pointerup', done], ['pointercancel', done]]) grip.removeEventListener(t, f);
+    window.removeEventListener('pointermove', move, true);
+    window.removeEventListener('pointerup', done, true);
+    window.removeEventListener('pointercancel', done, true);
+    window.removeEventListener('blur', done);
     document.removeEventListener('keydown', esc, true);
+    document.removeEventListener('selectstart', noSelect, true);
     cancelAnimationFrame(raf);
-    for (const p of ['transform', 'will-change', 'background']) grip.style.removeProperty(p);
+    guide.style.display = 'none';
     if (ev.type !== 'pointerup' || !dx) return;
     const w = Math.round(w0 - dx);
     panel.style.flexBasis = w + 'px';
@@ -5179,10 +5202,13 @@ document.addEventListener('pointerdown', e => {
     window.dispatchEvent(new Event('resize'));
   };
   const esc = ev => { if (ev.key === 'Escape') done({ type: 'cancel' }); };
-  grip.addEventListener('pointermove', move);
-  grip.addEventListener('pointerup', done);
-  grip.addEventListener('pointercancel', done);
+  const noSelect = ev => ev.preventDefault();   // no text selection sweeping across the list while dragging
+  window.addEventListener('pointermove', move, true);
+  window.addEventListener('pointerup', done, true);
+  window.addEventListener('pointercancel', done, true);
+  window.addEventListener('blur', done);
   document.addEventListener('keydown', esc, true);
+  document.addEventListener('selectstart', noSelect, true);
 }, true);
 
 let frame = 0;
