@@ -54,7 +54,10 @@ if (!window.__blmBulkSelect) {
     tr.blm-bulk-out,tr.blm-bulk-out td{animation:blm-bulk-out .6s ease-in forwards;pointer-events:none}
     @media (prefers-reduced-motion:reduce){tr.blm-bulk-out,tr.blm-bulk-out td{animation-duration:.01s}tr.blm-bulk-busy td{animation:none}}
     tr.blm-bulk-gone{display:none!important}
-    .blm-bulk-cb{margin:0 6px 0 0;vertical-align:middle;cursor:pointer;accent-color:var(--g-accent,auto)}
+    .blm-bulk-cb{margin:0 6px 0 10px;vertical-align:middle;cursor:pointer;accent-color:var(--g-accent,auto)}
+    td.blm-bulk-td{text-align:center;cursor:pointer}
+    tr[data-work-package-id] > td:is(.status,.assignee,.storyPoints,.customField6,.priority):has(.inline-edit--display-field.-editable){cursor:pointer}
+    td.blm-bulk-td .blm-bulk-cb{margin:0}
   </style><form method="dialog"><div class="n"></div>
   <select class="ver" aria-label="Version"><option value="">Choose a version…</option></select>
   <div class="row"><button value="cancel">Cancel</button><button class="apply" value="ok" disabled>Defer</button></div></form>`;
@@ -220,7 +223,8 @@ if (!window.__blmBulkSelect) {
       background:var(--g-raised,#fff);color:var(--g-text,#1f2328);font:14px/1.3 var(--g-font,inherit);box-shadow:0 8px 28px rgba(0,0,0,.25)}
     html.blm-jira[data-blm-theme="dark"] #blm-bulk-bar{background:#1e1e2e;color:#cdd6f4;border-color:#89b4fa}
     #blm-bulk-bar button,#blm-bulk-bar input{font:inherit;color:inherit;padding:5px 12px;border-radius:8px;border:1px solid rgba(128,128,128,.45);background:rgba(128,128,128,.12)}
-    #blm-bulk-bar button{cursor:pointer}
+    #blm-bulk-bar button{cursor:pointer;padding:6px 14px}
+    #blm-bulk-bar .btns{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
     #blm-bulk-bar button.go{background:var(--g-accent,#2f5fe0);border-color:var(--g-accent,#2f5fe0);color:var(--g-on-accent,#fff);font-weight:600}
     #blm-bulk-bar input{width:9ch;cursor:text}
     #blm-bulk-bar .msg{margin-inline-end:6px}
@@ -306,9 +310,45 @@ if (!window.__blmBulkSelect) {
       cb.checked = picked.has(id);
       cb.addEventListener('click', e => e.stopPropagation()); // don't open the split view
       cb.addEventListener('change', () => { cb.checked ? picked.add(id) : picked.delete(id); loadVersions(); renderBar(); });
-      row.querySelector('td')?.prepend(cb);
+      const td = row.querySelector('td');
+      td?.prepend(cb);
+      // A cell holding only the checkbox (and the drag handle) centres it.
+      // A click anywhere in it ticks the box rather than opening the work package,
+      // so a near miss doesn't open the split view. The drag handle keeps its own clicks.
+      if (td && !td.textContent.trim()) {
+        td.classList.add('blm-bulk-td');
+        td.addEventListener('click', e => {
+          if (e.target === cb || e.target.closest?.('[class*="drag"]')) return;
+          e.stopPropagation();
+          cb.click();
+        });
+        td.addEventListener('dblclick', e => e.stopPropagation());
+      }
     }
   }
+
+  // A click anywhere in a list row's Status, Assignee, Story Points, Label (customField6)
+  // or Priority cell edits that field, as a click on its value does, rather than opening
+  // the work package: a near miss used to open it. Captured on document so it runs before
+  // OpenProject's row handler; the click is then replayed on the value, which this
+  // listener lets through.
+  const EDIT_CELLS = 'td.status, td.assignee, td.storyPoints, td.customField6, td.priority';
+  document.addEventListener('click', e => {
+    const cell = e.target.closest?.(EDIT_CELLS);
+    if (!cell || !cell.closest('tr[data-work-package-id]') || cell.closest('.work-packages--details, .work-packages--show-view')) return;
+    const field = cell.querySelector('.inline-edit--display-field.-editable');
+    if (field) {
+      if (field.contains(e.target)) return;
+      e.stopPropagation();
+      field.click();
+    } else if (cell.querySelector('input, ng-select, select, [class*="active-field"]')) {
+      e.stopPropagation();                                    // already editing: stay on the row
+    }
+  }, true);
+  document.addEventListener('dblclick', e => {
+    const cell = e.target.closest?.(EDIT_CELLS);
+    if (cell?.closest('tr[data-work-package-id]') && cell.querySelector('.inline-edit--display-field.-editable, input, ng-select')) e.stopPropagation();
+  }, true);
 
   // ─── Drag rows within and between groups (Jira style, list grouped by Status) ───
   //  Press and move a row a few pixels, then drop it where a blue line shows: between two rows
