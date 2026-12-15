@@ -295,6 +295,8 @@ if (!window.__blmBulkSelect) {
     if (menu) extendMenu(menu);
     for (const row of document.querySelectorAll('tr[data-work-package-id]')) {
       if (row.querySelector('.blm-bulk-cb')) continue;
+      // Tables embedded in a work package's detail view (Children, relations) keep their own ID cell.
+      if (row.closest('.work-packages--details, .work-packages--show-view')) continue;
       const id = row.dataset.workPackageId;
       if (!/^\d+$/.test(id)) continue;
       const cb = document.createElement('input');
