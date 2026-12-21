@@ -325,8 +325,8 @@ html.blm-ios-wp .attributes-key-value--value-container .inline-edit--container.-
    value don't leave half the row empty. Only when the group is wide enough
    (the Jira side column stays one column). Every row gets a top hairline and a
    card-coloured strip covers the first line (which holds two rows). A row
-   being edited, or holding long text, spans both columns so its editor gets
-   the full width. */
+   holding long text spans both columns; a row being edited stays in its
+   column so the layout doesn't jump. */
 html.blm-ios-wp .attributes-group:not(.description-group) { container: blm-i-attrs / inline-size; }
 @container blm-i-attrs (min-width: 600px) {
   html.blm-ios-wp .wp-attribute-group {
@@ -342,9 +342,7 @@ html.blm-ios-wp .attributes-group:not(.description-group) { container: blm-i-att
     content: ""; position: absolute; top: 0; left: 16px; right: 16px;
     height: 1px; background: var(--g-row-sep); pointer-events: none;
   }
-  html.blm-ios-wp .wp-attribute-group--attribute:is(
-    :has(.inline-edit--container.-active),
-    :has(.op-uc-container, op-ckeditor, .wp-edit-formattable-field)) {
+  html.blm-ios-wp .wp-attribute-group--attribute:has(.op-uc-container, op-ckeditor, .wp-edit-formattable-field) {
     grid-column: 1 / -1;
   }
   html.blm-ios-wp .wp-attribute-group .attributes-key-value--key { flex: 0 1 auto !important; max-width: 48%; }
