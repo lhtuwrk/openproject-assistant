@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [1.6.3]
 
 ### Added
-- Work-package list: search loaded rows (`+` requires every keyword), filter any column from its heading box, open a story by clicking its title, and fit all columns beside the details pane, with a legend for the subtask bar colours.
+- Work-package list: search loaded rows (`+` requires every keyword), filter any column from its heading box, open a story by clicking its title, and fit all columns beside the details pane, with a legend for the subtask bar colours. A column name too long for its narrow column becomes an icon, with the name on hover.
 - Work-package list and Planning: the row checkboxes are gone; Ctrl+click or Shift+click rows to select several (in Planning, a level's name selects all of it).
 - Work-package list: change the selected rows in a popup (status, assignee, priority, version, story points, added label or release), from the action bar or right-click Bulk edit, without leaving the list.
 - Planning: All stories has a search box, and in narrow windows its status and assignee shrink to dots and pictures.
