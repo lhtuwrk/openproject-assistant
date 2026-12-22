@@ -241,10 +241,7 @@ html.blm-ios-wp .work-package-table tbody tr > td:first-child {
 html.blm-ios-wp .work-package-table :is(thead th, tbody tr:not([class*="group-header"], .wp-inline-create-button-row) > td):first-child {
   padding-left: 16px !important;
 }
-html.blm-ios-wp .work-package-table .blm-bulk-cb { margin-left: 0; }
-/* A cell holding only the checkbox centres it: even padding on both sides */
-html.blm-ios-wp .work-package-table tbody tr > td.blm-bulk-td:first-child { padding-left: 10px !important; padding-right: 10px; text-align: center; }
-/* The drag handle sits in that inset, left of the checkbox, out of the flow, so
+/* The drag handle sits in that inset, out of the flow, so
    showing it on hover moves nothing. */
 html.blm-ios-wp .work-package-table tbody tr > td:first-child { position: relative; }
 html.blm-ios-wp .work-package-table tbody tr > td:first-child :is(.wp-table--drag-and-drop-handle, [class*="drag-handle"]):not(:is(.wp-table--drag-and-drop-handle, [class*="drag-handle"]) *) {
