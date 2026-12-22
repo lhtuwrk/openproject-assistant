@@ -310,23 +310,23 @@
   }
 
   // ─── Fixed in version ─────────────────────────────────────────────────────────
-  // A sprint is named "<team> YY.MM.A" (first half of the month) or "….B" (second
-  // half), e.g. "BlueBirds 26.11.A" or "MigrosBank 2026.10.B - v2.47". Each sprint
+  // A sprint is named "<team> YY.MM.<A, B or C>", lettered in order within the month
+  // it ends in, e.g. "BlueBirds 26.11.A" or "MigrosBank 2026.10.B - v2.47". Each sprint
   // ships one release, so the release is the Settings anchor plus the sprints since.
 
-  const SPRINT_CODE_RE = /(?:^|\D)(\d{4}|\d{2})\.(\d{1,2})\.([AB])(?![A-Za-z0-9])/i;
+  const SPRINT_CODE_RE = /(?:^|\D)(\d{4}|\d{2})\.(\d{1,2})\.([ABC])(?![A-Za-z0-9])/i;
 
   function fixedCfg() {
     try { return JSON.parse(document.documentElement.dataset.blmFixedVersionCfg ?? ''); } catch { return null; }
   }
 
-  /** Sprints since year 0, or null when the name has no YY.MM.A/B code. */
+  /** Sprint number on the 14-day calendar (as sprintIndexForName in shared/sprint.js), or null when the name has no YY.MM.A/B/C code. */
   function sprintIndex(name) {
     const m = SPRINT_CODE_RE.exec(String(name ?? ''));
     if (!m) return null;
     const month = Number(m[2]);
     if (month < 1 || month > 12) return null;
-    return ((Number(m[1]) % 100) * 12 + month - 1) * 2 + (m[3].toUpperCase() === 'B' ? 1 : 0);
+    return Math.ceil((Date.UTC(2000 + +m[1] % 100, month - 1, 1) - Date.UTC(2026, 3, 23)) / (14 * 86400000)) + 'ABC'.indexOf(m[3].toUpperCase());
   }
 
   /** The release the sprint ships ("2.48"), counted from the anchor; null if unknown. */

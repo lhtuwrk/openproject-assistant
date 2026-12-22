@@ -64,7 +64,7 @@ export const currentSprintName = () => currentSprintInfo().name;
 /** "Current sprint" is the work package's own sprint, or for a task the sprint of the story
  *  or bug above it. Due dates play no part: work for a later sprint stays out. */
 /** The team in a sprint's name: "Rocket 26.12.B" is Rocket's. */
-export const teamOfVersion = v => String(v ?? '').replace(/\s*\d{2}\.\d{2}\.[AB]\s*$/i, '').trim();
+export const teamOfVersion = v => String(v ?? '').replace(/\s*\d{2}\.\d{2}\.[ABC]\s*$/i, '').trim();
 const inTeam = r => { const t = teamOfVersion(sprintOf(r)); return !state.team || !t || t.toLowerCase() === state.team.toLowerCase(); };
 const inCurrentSprint = r => sprintOf(r).endsWith(currentSprintName());
 const inSprint = r => !state.sprint || (state.sprint === CURRENT ? inCurrentSprint(r) : sprintOf(r) === state.sprint);

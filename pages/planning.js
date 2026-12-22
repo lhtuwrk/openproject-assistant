@@ -16,6 +16,7 @@ import {
   uploadAttachment, createRelation, searchWorkPackages, fetchWpTime,
 } from '../shared/api.js';
 import { TEMPLATES_KEY, templateFor, suggestedTemplate, learnTemplates, fillTitle, kindOf } from './subtask-templates.js';
+import { sprintIndexForName } from '../shared/sprint.js';
 import { cachedMe, refreshMe, initials, avatarHue, todayStr } from '../shared/me.js';
 
 const SESSION_KEY = '__blm_planning_session';
@@ -2137,17 +2138,10 @@ function resolveTicked() {
 const FIXED_FIELD = 'customField7';   // "Fixed in version", a comma-separated list such as "2.47, 2.48"
 const releaseList = text => [...new Set(String(text ?? '').split(',').map(x => x.trim()).filter(Boolean))];
 
-/** Sprints since year 0 for a "YY.MM.A/B" name, or null. */
-function sprintIndex(name) {
-  const m = /(?:^|\D)(\d{4}|\d{2})\.(\d{1,2})\.([AB])(?![A-Za-z0-9])/i.exec(String(name ?? ''));
-  if (!m || +m[2] < 1 || +m[2] > 12) return null;
-  return ((+m[1] % 100) * 12 + +m[2] - 1) * 2 + (m[3].toUpperCase() === 'B' ? 1 : 0);
-}
-
 /** The release this sprint ships ("2.48"), counted from the Settings anchor; '' when unknown. */
 async function sprintRelease() {
   const cfg = (await chrome.storage.local.get('__blm_fixed_version_cfg')).__blm_fixed_version_cfg;
-  const at = sprintIndex(s.versionName), base = sprintIndex(cfg?.sprint);
+  const at = sprintIndexForName(s.versionName), base = sprintIndexForName(cfg?.sprint);
   const m = /^\s*(\d+)\.(\d+)\s*$/.exec(String(cfg?.version ?? ''));
   if (at == null || base == null || !m || +m[2] + at - base < 0) return '';
   return `${m[1]}.${String(+m[2] + at - base).padStart(m[2].length, '0')}`;

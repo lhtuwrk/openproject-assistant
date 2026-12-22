@@ -233,9 +233,10 @@ if (!window.__blmBulkSelect) {
   }
 
   const releaseList = text => [...new Set(String(text ?? '').split(',').map(x => x.trim()).filter(Boolean))];
+  // Same rule as sprintIndexForName in shared/sprint.js.
   const sprintIndex = name => {
-    const m = /(?:^|\D)(\d{4}|\d{2})\.(\d{1,2})\.([AB])(?![A-Za-z0-9])/i.exec(String(name ?? ''));
-    return !m || +m[2] < 1 || +m[2] > 12 ? null : ((+m[1] % 100) * 12 + +m[2] - 1) * 2 + (m[3].toUpperCase() === 'B' ? 1 : 0);
+    const m = /(?:^|\D)(\d{4}|\d{2})\.(\d{1,2})\.([ABC])(?![A-Za-z0-9])/i.exec(String(name ?? ''));
+    return !m || +m[2] < 1 || +m[2] > 12 ? null : Math.ceil((Date.UTC(2000 + +m[1] % 100, +m[2] - 1, 1) - Date.UTC(2026, 3, 23)) / (14 * 86400000)) + 'ABC'.indexOf(m[3].toUpperCase());
   };
   /** The release the sprint named on this page ships, from the Settings anchor; '' when unknown. */
   async function sprintRelease() {

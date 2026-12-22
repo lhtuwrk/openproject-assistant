@@ -2,7 +2,7 @@
 //
 // A sprint starts on its planning Friday and ends on the Thursday 13 days later, as the
 // OpenProject versions do; the next Friday is the next sprint's planning day.  The name
-// still comes from the month of that next Friday.
+// is the month of that last Thursday plus A, B, C in order: 2026-12-18 → 12-31 is 26.12.C.
 // Example: 26.04.B = 2026-04-10 (Fri) → 2026-04-23 (Thu)
 //          26.05.A = 2026-04-24 (Fri) → 2026-05-07 (Thu)
 
@@ -17,13 +17,24 @@ export function sprintIndexForDate(dateStr) {
 }
 
 function sprintEndMs(idx) {
-  // End = start of the NEXT sprint (the shared planning Friday)
-  return SPRINT_ANCHOR_START + (idx + 1) * SPRINT_LEN_DAYS * SPRINT_DAY_MS;
+  // The closing Thursday
+  return SPRINT_ANCHOR_START + ((idx + 1) * SPRINT_LEN_DAYS - 1) * SPRINT_DAY_MS;
 }
 
 function fmtDate(ms) {
   const d = new Date(ms);
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`;
+}
+
+/**
+ * Index of the sprint a version name carries ("Rocket 26.12.C"), or null.  A month has two
+ * or three sprints, so it is counted on the calendar.  Same rule in content/bulk-select.js
+ * and content/progress-hook.js, which cannot import this file.
+ */
+export function sprintIndexForName(name) {
+  const m = /(?:^|\D)(\d{4}|\d{2})\.(\d{1,2})\.([ABC])(?![A-Za-z0-9])/i.exec(String(name ?? ''));
+  if (!m || +m[2] < 1 || +m[2] > 12) return null;
+  return Math.ceil((Date.UTC(2000 + +m[1] % 100, +m[2] - 1, 1) - Date.UTC(2026, 3, 23)) / (14 * 86400000)) + 'ABC'.indexOf(m[3].toUpperCase());
 }
 
 export function sprintInfo(idx) {
@@ -41,5 +52,5 @@ export function sprintInfo(idx) {
   }
   const letter = String.fromCharCode(65 + (idx - first));
   const name = `${String(endY).slice(-2)}.${String(endM+1).padStart(2,'0')}.${letter}`;
-  return { idx, name, start: fmtDate(startMs), end: fmtDate(endMs - SPRINT_DAY_MS) };
+  return { idx, name, start: fmtDate(startMs), end: fmtDate(endMs) };
 }

@@ -2698,7 +2698,7 @@ let mainViewProject = null; // one of the signed-in user's projects; null = unkn
 /** Version names compare with runs of spaces collapsed: some OpenProject versions are named
  *  "Credit Utility  26.12.C" (two spaces) while the sprint math builds "Credit Utility 26.12.C". */
 function sameVersion(a, b) {
-  const norm = v => String(v ?? '').replace(/s+/g, ' ').trim();
+  const norm = v => String(v ?? '').replace(/\s+/g, ' ').trim();
   return !!a && !!b && norm(a) === norm(b);
 }
 

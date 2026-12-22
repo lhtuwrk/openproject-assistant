@@ -1,6 +1,7 @@
 // popover.js — Popover menus, and the "Fixed in version" dialog asked when a story or bug is resolved.
 
 import { fetchEditForm } from '../../shared/api.js';
+import { sprintIndexForName } from '../../shared/sprint.js';
 import { friendly } from './actions.js';
 import { esc, isStory, sprintOf } from './core.js';
 
@@ -53,14 +54,9 @@ export async function pickMenu(anchor, load, onPick, { search = false } = {}) {
 const FIXED_FIELD = 'customField7';   // "Fixed in version", e.g. "2.47, 2.48"
 const FIXED_KEY = '__blm_fixed_version_cfg';
 const releaseList = text => [...new Set(String(text ?? '').split(',').map(x => x.trim()).filter(Boolean))];
-function sprintIndex(name) {
-  const m = /(?:^|\D)(\d{4}|\d{2})\.(\d{1,2})\.([AB])(?![A-Za-z0-9])/i.exec(String(name ?? ''));
-  if (!m || +m[2] < 1 || +m[2] > 12) return null;
-  return ((+m[1] % 100) * 12 + +m[2] - 1) * 2 + (m[3].toUpperCase() === 'B' ? 1 : 0);
-}
 /** The release a sprint ships ("2.48"), counted from the Settings anchor; '' when unknown. */
 function releaseFor(sprint, cfg) {
-  const at = sprintIndex(sprint), base = sprintIndex(cfg?.sprint);
+  const at = sprintIndexForName(sprint), base = sprintIndexForName(cfg?.sprint);
   const m = /^\s*(\d+)\.(\d+)\s*$/.exec(String(cfg?.version ?? ''));
   if (at == null || base == null || !m || +m[2] + at - base < 0) return '';
   return `${m[1]}.${String(+m[2] + at - base).padStart(m[2].length, '0')}`;
