@@ -148,6 +148,7 @@ let subtaskBarEnabled = true;
 function tearDownBars() {
   for (const bar of document.querySelectorAll('.blm-native-bar')) unhostBar(bar);
   for (const meter of document.querySelectorAll('.blm-meter')) removeMeter(meter);
+  markMeterTables();
   clearTimeout(popShowTimer);
   popPinned = false;
   document.querySelector('.blm-pop')?.classList.remove('show');
@@ -365,7 +366,10 @@ function ensureBarStyles() {
        slot on the cell's right edge, so the bars line up from row to row. Colours
        derive from the cell's text colour, so every skin and dark mode fits. The
        html + button prefix outranks the skins' "td.subject *" colour/weight rules. */
-    td.blm-meter-cell { position:relative !important; padding-right:112px !important; }
+    td.blm-meter-cell { position:relative !important; }
+    /* Every row leaves that slot free, not only those with a meter, so all names end
+       at one line and the bars read as a column (table marked by markMeterTables). */
+    table.blm-meter-list tr[data-work-package-id] > td.subject { padding-right:112px !important; }
     html td.subject > button.blm-meter { position:absolute; top:0; bottom:0; right:8px;
       margin:auto 0; box-sizing:border-box; width:96px; height:22px; padding:0 6px;
       display:inline-flex; align-items:center; gap:6px; border:0; border-radius:4px;
@@ -591,6 +595,13 @@ function removeMeter(meter) {
   if (popEl?._anchor === meter) closePopover();
   meter.parentElement?.classList.remove('blm-meter-cell');
   meter.remove();
+}
+
+/** Marks the lists that show a meter; ones without any keep the full width for names. */
+function markMeterTables() {
+  for (const t of document.querySelectorAll('table')) {
+    t.classList.toggle('blm-meter-list', !!t.querySelector('td.subject > .blm-meter'));
+  }
 }
 
 function paintBar(bar, stats) {
@@ -997,6 +1008,7 @@ function reserveSlots() {
     const cached = childStatsCache.get(id);
     if (cached) paintRowProgress(row, cached);
   }
+  markMeterTables();
 }
 
 /** Kicks off a background refresh of any uncached ids in the current view. */
@@ -1034,6 +1046,7 @@ function refreshData() {
       const row = collectRows().get(id);
       if (row) paintRowProgress(row, stats);
     }
+    markMeterTables();
   };
 
   // Yield to the browser so the fetch is truly out of the critical path.
@@ -1180,8 +1193,8 @@ function ensureListStyles() {
     /* One line a row: what doesn't fit ends in "…", the full value is on hover */
     ${row} { min-width:0 !important; max-width:none !important; padding-left:4px !important; padding-right:4px !important;
       white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; }
-    ${row}.blm-meter-cell { padding-right:112px !important; }
-    ${tight} tbody tr.wp-table--row > td.blm-meter-cell { padding-right:80px !important; }
+    ${t}.blm-meter-list tbody tr.wp-table--row > td.subject { padding-right:112px !important; }
+    ${tight}.blm-meter-list tbody tr.wp-table--row > td.subject { padding-right:80px !important; }
     ${tight} td.subject > button.blm-meter { width:72px; }
     ${row} .wp-table--cell-container { padding-right:0 !important; }
     ${row}:last-child { padding:0 !important; text-overflow:clip !important; }

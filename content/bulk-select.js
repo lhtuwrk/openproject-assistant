@@ -80,6 +80,13 @@ if (!window.__blmBulkSelect) {
     tr.blm-bulk-out,tr.blm-bulk-out td{animation:blm-bulk-out .6s ease-in forwards;pointer-events:none}
     @media (prefers-reduced-motion:reduce){tr.blm-bulk-out,tr.blm-bulk-out td{animation-duration:.01s}tr.blm-bulk-busy td{animation:none}}
     tr.blm-bulk-gone{display:none!important}
+    /* The title opens the story (content.js): a hand, and none of the edit cues (border, the skins' fill) but for keyboard focus, where Enter renames. */
+    tr[data-work-package-id]>td.subject .inline-edit--display-field:not(#blm-x, :focus-visible, .work-packages--details *, .work-packages--show-view *){
+      cursor:pointer!important;color:inherit!important;border-color:transparent!important;background:transparent!important;box-shadow:none!important}
+    /* OpenProject stretches an empty value's "-" over the whole column; the rest of the cell should open the story. (The Jira skin's "Unassigned" is wider than 100px, Story Points can be narrower.)
+       Times and dates are left out: OpenProject lays their empty values out differently. */
+    tr[data-work-package-id]>td:is(.assignee,.responsible,.status,.priority,.version,.category,.storyPoints,[class*="customField"]) .inline-edit--display-field.-placeholder:not(#blm-x, .work-packages--details *, .work-packages--show-view *){
+      box-sizing:border-box!important;width:fit-content!important;min-width:min(100px,100%)!important}
     #blm-bulk-edit{width:460px}
     #blm-bulk-edit .fields{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin:14px 0 16px}
     #blm-bulk-edit label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--b-muted)}
@@ -413,6 +420,34 @@ if (!window.__blmBulkSelect) {
     const menu = document.getElementById('work-package-context-menu');
     if (menu) extendMenu(menu);
   }
+
+  // In these list cells a click just above or below the value edits it, as a click on the
+  // value does. Only the value's own width counts: the empty space beside it still opens
+  // the work package, which is how people open one. (customField6 is Label.)
+  const EDIT_CELLS = 'td.status, td.assignee, td.storyPoints, td.customField6, td.priority';
+  const EDITOR = 'input, select, ng-select, .inline-edit--active-field';
+  /** What a click beside a value is meant for: the field it edits, 'editing' in a cell being edited, else null. */
+  function editSpot(e) {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return null;    // selects the row
+    const cell = e.target.closest?.(EDIT_CELLS);
+    if (!cell?.closest('tr[data-work-package-id]') || inDetails(cell)) return null;
+    const field = cell.querySelector('.inline-edit--display-field.-editable');
+    if (!field) return cell.querySelector(EDITOR) && !e.target.closest(EDITOR) ? 'editing' : null;
+    if (field.contains(e.target)) return null;                // OpenProject handles the value itself
+    const box = field.getBoundingClientRect();
+    const icon = field.previousElementSibling;                // the Jira skin's priority icon is part of the value
+    const left = icon?.matches('.blm-jx-icon') ? Math.min(icon.getBoundingClientRect().left, box.left) : box.left;
+    return e.clientX >= left && e.clientX <= box.right ? field : null;
+  }
+  // On window, to run before the skins' own click listeners on document, which would
+  // already show the story as opening.
+  window.addEventListener('click', e => {
+    const spot = editSpot(e);
+    if (!spot) return;
+    e.stopPropagation();
+    if (spot !== 'editing') spot.click();
+  }, true);
+  window.addEventListener('dblclick', e => { if (editSpot(e)) e.stopPropagation(); }, true);
 
   // ─── Drag rows within and between groups (Jira style, list grouped by Status) ───
   //  Press and move a row a few pixels, then drop it where a blue line shows: between two rows
