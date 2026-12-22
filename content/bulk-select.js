@@ -56,7 +56,6 @@ if (!window.__blmBulkSelect) {
     tr.blm-bulk-gone{display:none!important}
     .blm-bulk-cb{margin:0 6px 0 10px;vertical-align:middle;cursor:pointer;accent-color:var(--g-accent,auto)}
     td.blm-bulk-td{text-align:center;cursor:pointer}
-    tr[data-work-package-id] > td:is(.status,.assignee,.storyPoints,.customField6,.priority):has(.inline-edit--display-field.-editable){cursor:pointer}
     td.blm-bulk-td .blm-bulk-cb{margin:0}
   </style><form method="dialog"><div class="n"></div>
   <select class="ver" aria-label="Version"><option value="">Choose a version…</option></select>
@@ -326,29 +325,6 @@ if (!window.__blmBulkSelect) {
       }
     }
   }
-
-  // A click anywhere in a list row's Status, Assignee, Story Points, Label (customField6)
-  // or Priority cell edits that field, as a click on its value does, rather than opening
-  // the work package: a near miss used to open it. Captured on document so it runs before
-  // OpenProject's row handler; the click is then replayed on the value, which this
-  // listener lets through.
-  const EDIT_CELLS = 'td.status, td.assignee, td.storyPoints, td.customField6, td.priority';
-  document.addEventListener('click', e => {
-    const cell = e.target.closest?.(EDIT_CELLS);
-    if (!cell || !cell.closest('tr[data-work-package-id]') || cell.closest('.work-packages--details, .work-packages--show-view')) return;
-    const field = cell.querySelector('.inline-edit--display-field.-editable');
-    if (field) {
-      if (field.contains(e.target)) return;
-      e.stopPropagation();
-      field.click();
-    } else if (cell.querySelector('input, ng-select, select, [class*="active-field"]')) {
-      e.stopPropagation();                                    // already editing: stay on the row
-    }
-  }, true);
-  document.addEventListener('dblclick', e => {
-    const cell = e.target.closest?.(EDIT_CELLS);
-    if (cell?.closest('tr[data-work-package-id]') && cell.querySelector('.inline-edit--display-field.-editable, input, ng-select')) e.stopPropagation();
-  }, true);
 
   // ─── Drag rows within and between groups (Jira style, list grouped by Status) ───
   //  Press and move a row a few pixels, then drop it where a blue line shows: between two rows

@@ -1071,7 +1071,7 @@ let tableObserver = null;
 // Clicking a row opens the details sidebar, same as OpenProject's "i" icon. Anything
 // interactive inside the row keeps its own behaviour.
 const ROW_CLICK_SKIP = 'a, button, input, select, textarea, label, [contenteditable], ' +
-  '.inline-edit--active-field, .ng-select, .ng-dropdown-panel, .wp-table-context-menu-icon, ' +
+  '.inline-edit--active-field, td:has(.inline-edit--active-field), .ng-select, .ng-dropdown-panel, .wp-table-context-menu-icon, ' +
   '.wp-table--details-column, .wp-table--checkbox-column, .wp-table--hierarchy-indicator';
 document.addEventListener('click', (e) => {
   if (e.button !== 0 || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
@@ -1081,6 +1081,321 @@ document.addEventListener('click', (e) => {
   if (!row || window.getSelection()?.toString()) return;
   row.querySelector('.wp-table--details-link')?.click();
 });
+
+// A click on a row's title opens the story too, instead of turning it into an input
+// (the title is edited in the details view). Captured, so it runs before OpenProject.
+document.addEventListener('click', (e) => {
+  if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  const field = e.target.closest?.('.work-package-table tr.wp-table--row > td.subject .inline-edit--display-field');
+  if (!field || field.closest('.work-packages--details, .work-packages--show-view')) return;
+  const link = field.closest('tr').querySelector('.wp-table--details-link');
+  if (!link) return;
+  e.stopPropagation();
+  link.click();
+}, true);
+
+// --- List search and narrow cells -------------------------------------------
+// The search only hides rows OpenProject has already loaded; it asks for nothing.
+// Below this pane width the full values would leave the titles too little room.
+const TIGHT_PX = 1400;
+let listQuery = '';
+let watchedBox = null;
+// A resize measures the table afresh, at its full size.
+const boxSize = new ResizeObserver(() => {
+  document.documentElement.classList.remove('blm-narrow', 'blm-tight');
+  fitTable();
+});
+
+/** Two steps once the columns no longer fit: first only the titles are cut (blm-narrow);
+ *  in a small pane the fields also shrink to dots and pictures (blm-tight). */
+function fitTable() {
+  const table = watchedBox?.querySelector('.work-package-table');
+  if (!table || !watchedBox.clientWidth) return;
+  const root = document.documentElement;
+  // Once narrow the table is as wide as its box, so there is nothing to measure until the box changes.
+  if (!root.classList.contains('blm-narrow') && table.offsetWidth > watchedBox.clientWidth + 1) root.classList.add('blm-narrow');
+  root.classList.toggle('blm-tight', root.classList.contains('blm-narrow') && watchedBox.clientWidth < TIGHT_PX);
+  const filters = table.tHead?.querySelector('.blm-filters');
+  if (filters) for (const th of filters.cells) th.style.top = `${table.tHead.rows[0].offsetHeight}px`;
+  tagNarrowStatus();
+}
+
+function ensureListStyles() {
+  if (document.getElementById('blm-list-css')) return;
+  const style = document.createElement('style');
+  style.id = 'blm-list-css';
+  const t = 'html.blm-narrow.blm-narrow.blm-narrow .work-package-table';
+  const tight = 'html.blm-tight.blm-tight.blm-tight .work-package-table';
+  const icons = `${tight} td:is(.type,.priority,.status,.assignee,.responsible,.author)`;
+  const row = `${t} tbody tr.wp-table--row > td`;
+  const iosType = `${tight} td.type .inline-edit--display-field[data-blm-type]`;
+  const iosPrio = `${tight} td.priority .inline-edit--display-field[data-blm-i-prio]`;
+  const jiraIcon = `${tight} td:is(.type,.priority):has(.blm-jx-icon):not(:has(ng-select))`;
+  // Column widths in px, by the heading's sort link; the subject takes what is left.
+  const cols = (scope, widths) => Object.entries(widths).map(([id, w]) => `${scope} thead th:has(a#${id}) { width:${w}px; }`).join(' ');
+  const full = { id: 56, type: 110, priority: 96, status: 130, assignee: 200, responsible: 200, author: 200,
+    storyPoints: 56, spentTime: 80, customField6: 150 };
+  const small = { type: 40, priority: 62, status: 48, assignee: 68, responsible: 68, author: 68,
+    storyPoints: 48, spentTime: 72, customField6: 130 };
+  style.textContent = `
+    .work-package-table tr[data-blm-q-out] { display:none !important; }
+    .blm-legend { display:inline-flex; gap:12px; font-size:11px; font-weight:500; white-space:nowrap; }
+    .blm-legend i { display:inline-block; width:14px; height:6px; margin-right:5px; border-radius:3px; vertical-align:middle; }
+    .work-package-table:has(.blm-filters) thead tr:first-child > th:not(:first-child, :last-child) { cursor:pointer; }
+    html:is([data-blm-ios-theme="dark"], [data-blm-theme="dark"], [data-blm-ui2-theme="dark"]) .work-package-table :is(col.hover, .generic-table--sort-header-outer:hover) {
+      background:rgba(255,255,255,.08) !important; }
+    .work-package-table .blm-filters[hidden] { display:none !important; }
+    .work-package-table .blm-filters th:not(.blm-open) > * { visibility:hidden; }
+    .work-package-table .blm-filters th { padding:0 4px 6px !important; height:auto !important; }
+    .work-package-table .blm-filters :is(input,select) { display:block; width:100%; min-width:0; height:24px; margin:0; padding:0 4px;
+      font-family:inherit; font-size:12px; font-weight:400; text-transform:none; letter-spacing:0; border:1px solid rgba(128,128,128,.35) !important;
+      border-radius:6px; background:transparent; color:inherit; }
+    .work-package-table .blm-filters :is(input,select).blm-on { border-color:#3b7ddd !important; box-shadow:0 0 0 1px #3b7ddd !important; }
+    html:is([data-blm-ios-theme="dark"], [data-blm-theme="dark"], [data-blm-ui2-theme="dark"]) .blm-filters { color-scheme:dark; }
+    html:is([data-blm-ios-theme="dark"], [data-blm-theme="dark"], [data-blm-ui2-theme="dark"]) .blm-filters option { background:#24242a; color:#eee; }
+    .blm-q { flex:none; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; padding:0 8px 6px; }
+    .blm-q input { height:30px; width:420px; max-width:100%; margin:0; padding:0 10px; font:inherit; font-size:13px;
+      border:1px solid rgba(128,128,128,.45); border-radius:8px; background:transparent; color:inherit; }
+
+    ${t} { table-layout:fixed !important; width:100% !important; min-width:760px;
+      padding-left:4px !important; padding-right:4px !important; }
+    ${t} thead th { width:72px; min-width:0 !important; max-width:none !important; height:auto !important; padding:0 4px !important; }
+    ${t} thead th:first-child { width:40px; }
+    ${t} thead th:last-child { width:32px; }
+    ${cols(t, full)}
+    ${cols(tight, small)}
+    ${t} thead th:has(a#subject) { width:auto; }
+    ${t} thead .generic-table--sort-header-outer { padding-right:0 !important; min-width:0 !important; }
+    ${t} thead .generic-table--sort-header, ${t} thead .generic-table--sort-header a {
+      min-width:0 !important; white-space:normal !important; line-height:1.2; }
+    ${t} thead op-icon { display:none !important; }
+    /* One line a row: what doesn't fit ends in "…", the full value is on hover */
+    ${row} { min-width:0 !important; max-width:none !important; padding-left:4px !important; padding-right:4px !important;
+      white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; }
+    ${row}.blm-meter-cell { padding-right:112px !important; }
+    ${tight} tbody tr.wp-table--row > td.blm-meter-cell { padding-right:80px !important; }
+    ${tight} td.subject > button.blm-meter { width:72px; }
+    ${row} .wp-table--cell-container { padding-right:0 !important; }
+    ${row}:last-child { padding:0 !important; text-overflow:clip !important; }
+    ${row}.subject .wp-table--cell-container, ${row}.subject .inline-edit--display-field {
+      max-width:100% !important; white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; }
+    ${row}.subject .inline-edit--display-field { display:block !important; }
+    ${row}:has(.inline-edit--active-field) { overflow:visible !important; }
+    ${row} .inline-edit--active-field .ng-select { min-width:160px; }
+    ${t} tbody tr[class*="sums"] > td { overflow:visible !important; white-space:nowrap; }
+
+    /* Fields with a picture or a colour keep only that; the name is on hover */
+    ${icons} .wp-table--cell-container { display:block !important; }
+    ${icons} .wp-table--cell-container, ${icons} .inline-edit--display-field { padding:0 !important; margin:0 !important; }
+    ${icons} .op-principal--name { display:none !important; }
+    ${iosType}, ${iosType} *, ${iosPrio}, ${iosPrio} *, ${jiraIcon}, ${jiraIcon} * { font-size:0 !important; gap:0; }
+    ${iosPrio} { min-height:20px; }
+    ${iosType}::after { left:0 !important; }
+    ${tight} td.status .inline-edit--display-field, ${tight} td.status .inline-edit--display-field * {
+      font-size:0 !important; min-width:0 !important; background:transparent !important; }
+    ${tight} td.status .inline-edit--display-field::after { content:""; display:inline-block; width:12px; height:12px;
+      border-radius:50%; background:var(--blm-dot, #8b949e); vertical-align:middle; }`;
+  document.head.append(style);
+}
+
+// Status name -> the colour OpenProject gives it. Asked once per page, when a dot first shows.
+let statusColors = null;
+const loadStatusColors = () => (statusColors ??= fetch('/api/v3/statuses', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+  .then(r => (r.ok ? r.json() : null))
+  .then(j => new Map((j?._embedded?.elements ?? []).map(v => [v.name, v.color])))
+  .catch(() => new Map()));
+
+/** The dot's colour, and the status name on hover, for a status shrunk to a dot. */
+async function tagNarrowStatus() {
+  if (!document.documentElement.classList.contains('blm-tight')) return;
+  const colors = await loadStatusColors();
+  for (const td of document.querySelectorAll('.work-package-table td.status')) {
+    const name = td.querySelector('.inline-edit--display-field')?.textContent.trim();
+    if (!name || td.title === name) continue;
+    td.title = name;
+    td.style.setProperty('--blm-dot', colors.get(name) ?? '');
+  }
+}
+
+// ─── Column filters: a second header row, over the loaded rows only ──────────
+const TEXT_FILTERS = new Set(['id', 'subject']);   // typed; every other column picks a value
+const colFilters = {};                             // column key -> wanted value
+let openFilter = '';                               // the column whose filter was opened
+// Story rows only: Sum rows carry wp-table--row too.
+const STORY_ROWS = 'tbody.results-tbody > tr.wp-table--row:not(.wp-table--sums-row)';
+
+/** What a row shows in a column, for filtering; null when the row has no such cell. */
+function cellValues(row, key) {
+  const cell = row.querySelector(`:scope > td.${CSS.escape(key)}`);
+  if (!cell) return null;
+  const field = cell.querySelector('.inline-edit--display-field') ?? cell;
+  const tags = [...field.querySelectorAll('.blm-label-tag')];
+  const texts = tags.length ? tags.map(t => t.textContent)
+    : key.startsWith('customField') ? field.textContent.split(',')
+    : [(field.querySelector('.op-principal--name') ?? field).textContent];
+  return texts.map(t => t.trim() || '-');
+}
+
+function buildFilter(key, label) {
+  const el = document.createElement(TEXT_FILTERS.has(key) ? 'input' : 'select');
+  el.dataset.key = key;
+  el.setAttribute('aria-label', `Filter by ${label}`);
+  if (el.tagName === 'INPUT') { el.type = 'search'; el.placeholder = 'Filter'; el.value = colFilters[key] ?? ''; }
+  el.classList.toggle('blm-on', !!colFilters[key]);
+  const apply = () => {
+    if (el.value) colFilters[key] = el.value; else delete colFilters[key];
+    el.classList.toggle('blm-on', !!el.value);
+    applyListSearch();
+  };
+  el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', apply);
+  el.addEventListener('focus', () => { openFilter = key; showFilters(el.closest('tr')); });
+  el.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key !== 'Escape') return;
+    el.value = openFilter = '';
+    apply();
+    showFilters(el.closest('tr'));
+  });
+  return el;
+}
+
+/** A column's filter shows while it is open or holds a value; with none, the row goes. */
+function showFilters(row) {
+  for (const th of row.cells) {
+    const key = th.dataset.blmCol;
+    th.classList.toggle('blm-open', !!key && (key === openFilter || !!colFilters[key]));
+  }
+  row.hidden = !row.querySelector('.blm-open');
+}
+
+// The header box opens that column's filter; its name still opens OpenProject's column menu.
+document.addEventListener('click', (e) => {
+  const th = e.target.closest?.('.work-package-table thead tr:first-child > th');
+  if (!th || e.target.closest('a, input, button')) return;
+  const cell = th.closest('thead').querySelector('.blm-filters')?.cells[th.cellIndex];
+  const key = cell?.dataset.blmCol;
+  if (!key) return;
+  e.preventDefault();
+  e.stopPropagation();
+  openFilter = openFilter === key ? '' : key;
+  showFilters(cell.parentElement);
+  if (openFilter) cell.firstElementChild.focus();
+}, true);
+
+/** The values the loaded rows have in this column. Rebuilt only when they change. */
+function fillOptions(select, table) {
+  const key = select.dataset.key;
+  const values = new Set(colFilters[key] ? [colFilters[key]] : []);
+  for (const row of table.querySelectorAll(STORY_ROWS)) cellValues(row, key)?.forEach(v => values.add(v));
+  const list = [...values].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const signature = list.join('\n');
+  if (select.dataset.signature === signature) return;
+  select.dataset.signature = signature;
+  select.replaceChildren(new Option('All', ''), ...list.map(v => new Option(v === '-' ? '(none)' : v, v)));
+  select.value = colFilters[key] ?? '';
+}
+
+function ensureHeaderFilters(table) {
+  const head = table.tHead;
+  const first = table.querySelector(STORY_ROWS);
+  if (!head || !first) return;
+  // A column is named by its sort link, or (Spent time has none) by its cells' class.
+  const columns = [...head.rows[0].cells].map((th, i) => {
+    const link = th.querySelector('.generic-table--sort-header a[id]');
+    const key = link?.id ?? [...(first.cells[i]?.classList ?? [])].find(c => !/^(wp-table|__|-|blm-|hide-)/.test(c));
+    return { key: key ?? '', label: link?.textContent.trim() || th.textContent.trim() || key };
+  });
+  const keys = columns.map(c => c.key).join();
+  let row = head.querySelector('.blm-filters');
+  if (row?.dataset.keys !== keys) {
+    row?.remove();
+    row = head.insertRow();
+    row.className = 'blm-filters';
+    row.dataset.keys = keys;
+    for (const { key, label } of columns) {
+      const th = document.createElement('th');
+      if (key) { th.dataset.blmCol = key; th.append(buildFilter(key, label)); }   // hidden together with its column
+      row.append(th);
+    }
+    showFilters(row);
+  }
+  for (const select of row.querySelectorAll('select')) fillOptions(select, table);
+}
+
+/** Hides loaded rows that don't match the search and the column filters, and group headers left with none. */
+function applyListSearch() {
+  const terms = listQuery.toLowerCase().split('+').map(t => t.trim()).filter(Boolean);
+  const wanted = Object.entries(colFilters);
+  const filtering = terms.length > 0 || wanted.length > 0;
+  let head = null, sums = [], shown = 0;
+  // A group with nothing left to show goes too, with its Sum row.
+  const closeGroup = () => [head, ...sums].forEach(r => r?.toggleAttribute('data-blm-q-out', filtering && !shown));
+  for (const tr of document.querySelectorAll('.work-package-table tbody.results-tbody > tr')) {
+    if (tr.closest('.work-packages--details, .work-packages--show-view')) continue;
+    if (tr.matches('[class*="group-header"]')) { closeGroup(); head = tr; sums = []; shown = 0; continue; }
+    if (tr.matches('.wp-table--sums-row')) { sums.push(tr); continue; }
+    if (!tr.matches('.wp-table--row')) continue;
+    const text = tr.textContent.toLowerCase();
+    const out = terms.some(t => !text.includes(t)) || wanted.some(([key, want]) => {
+      const values = cellValues(tr, key);
+      if (!values) return false;
+      return TEXT_FILTERS.has(key) ? !values.join(' ').toLowerCase().includes(want.toLowerCase()) : !values.includes(want);
+    });
+    tr.toggleAttribute('data-blm-q-out', out);
+    if (!out) shown++;
+  }
+  closeGroup();
+}
+
+/** Names the subtask meters' colours beside the search box, read off a meter so every
+ *  style and theme matches. */
+function ensureMeterLegend() {
+  const meter = document.querySelector('.work-package-table td.subject > .blm-meter');
+  const bar = document.querySelector('.blm-q');
+  const old = bar?.querySelector('.blm-legend');
+  if (!meter) { old?.remove(); return; }
+  if (!bar || old) return;
+  const legend = document.createElement('span');
+  legend.className = 'blm-legend';
+  legend.append('Subtasks:');
+  for (const [part, name] of [['done', 'Done'], ['prog', 'In progress'], ['track', 'To do']]) {
+    const item = document.createElement('span');
+    const swatch = document.createElement('i');
+    swatch.style.background = getComputedStyle(meter.querySelector(`.blm-meter-${part}`)).backgroundColor;
+    item.append(swatch, name);
+    legend.append(item);
+  }
+  bar.append(legend);
+}
+
+function ensureListTools() {
+  const table = document.querySelector('.work-package-table');
+  if (!table || document.querySelector('.work-packages--show-view')) return;
+  ensureListStyles();
+  const box = table.closest('.generic-table--results-container') ?? table.parentElement;
+  if (box !== watchedBox) {
+    boxSize.disconnect(); boxSize.observe(box); watchedBox = box;
+    document.documentElement.classList.remove('blm-narrow', 'blm-tight');
+  }
+  const host = table.closest('wp-table');   // the bar sits right above it, outside the table's scroll
+  if (host && !host.parentElement.querySelector(':scope > .blm-q')) {
+    const bar = document.createElement('div');
+    bar.className = 'blm-q';
+    const input = document.createElement('input');
+    input.type = 'search';
+    input.placeholder = 'Search loaded rows, e.g. anna + bug + export';
+    input.setAttribute('aria-label', 'Search the stories in this list');
+    input.value = listQuery;
+    input.addEventListener('input', () => { listQuery = input.value; applyListSearch(); });
+    input.addEventListener('keydown', e => e.stopPropagation());
+    bar.append(input);
+    host.before(bar);
+  }
+  ensureHeaderFilters(table);
+  if (listQuery || Object.keys(colFilters).length) applyListSearch();
+  ensureMeterLegend();
+  fitTable();
+}
 
 let ensureFrame = 0;
 function ensureRowObserver() {
@@ -1132,9 +1447,10 @@ function ensureRowObserver() {
 let bodyFrame = 0;
 new MutationObserver(() => {
   if (bodyFrame) return;
-  bodyFrame = requestAnimationFrame(() => { bodyFrame = 0; ensureRowObserver(); scheduleDetail(); ensureBurndownButton(); });
+  bodyFrame = requestAnimationFrame(() => { bodyFrame = 0; ensureRowObserver(); scheduleDetail(); ensureBurndownButton(); ensureListTools(); });
 }).observe(document.body, { childList: true, subtree: true });
 ensureRowObserver();
+ensureListTools();
 
 // ─── Bootstrap ───────────────────────────────────────────────────────────────
 

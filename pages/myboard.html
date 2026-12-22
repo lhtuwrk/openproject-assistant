@@ -200,6 +200,13 @@
     #toast.bad { border-color: var(--red); } #toast[hidden] { display: none; }
     .hint { color: var(--muted); font-size: var(--text-xs); }
 
+    a.rid, a.id { color: inherit; text-decoration: none; } a.rid:hover, a.id:hover { color: var(--accent); text-decoration: underline; }
+    #lanes { container-type: inline-size; }
+    @container (max-width: 620px) {
+      .lr .stp, .lh .stp { font-size: 0; min-width: 20px; height: 20px; padding: 0; }
+      .lr .stp i, .lh .stp i { font-size: var(--text-xs); }
+      .lr .rm, .lh .lm { display: none; }
+    }
     @media (max-width: 1100px) { #lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); } #layout { grid-template-columns: 1fr; } #side { position: static; max-height: none; } }
   </style>
 </head>

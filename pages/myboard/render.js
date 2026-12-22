@@ -59,6 +59,7 @@ export const skeleton = () => [4, 3].map(n => `
   </div>`).join('');
 export const busy = on => { $('prog').hidden = !on; $('refresh').disabled = on; $('refresh').classList.toggle('spin', on); $('lanes').setAttribute('aria-busy', String(on)); };
 
+const idLink = (r, cls, text) => `<a class="${cls}" href="${BACKLOG_URL}/work_packages/${r.id}" target="_blank" rel="noopener" title="Open detail page">${text}</a>`;
 const who = r => (r.assignee ? esc(r.assignee) : 'Unassigned');
 
 export function render() {
@@ -85,12 +86,12 @@ export function render() {
   const taskCard = (g, t) => `
           <div class="tk${state.selected === t.id ? ' sel' : ''}${g.mineIds.has(t.id) ? '' : ' other'}" draggable="true" data-id="${t.id}" data-gid="${g.head?.id ?? ''}" tabindex="0">
             <div class="kt"><span class="type">${esc(t.type)}</span>${esc(t.title)}${actions(t)}</div>
-            <div class="meta"><span class="id">#${t.id}</span>${g.mineIds.has(t.id) ? '' : `<span class="bdg who">${who(t)}</span>`}${badges(t, today, 'list')}${pill(t)}</div>
+            <div class="meta">${idLink(t, 'id', `#${t.id}`)}${g.mineIds.has(t.id) ? '' : `<span class="bdg who">${who(t)}</span>`}${badges(t, today, 'list')}${pill(t)}</div>
           </div>`;
   const header = g => (g.head ? `
         <div class="ghead card${g.own ? '' : ' ctx'}${state.selected === g.head.id ? ' sel' : ''}" data-id="${g.head.id}" tabindex="0">
           <div class="t"><span class="type">${esc(g.head.type)}</span>${esc(g.head.title)}${actions({ ...g.head, deletable: false })}</div>
-          <div class="meta"><span class="id">#${g.head.id}</span><span>${esc(g.head.project)}</span>${g.own ? '' : `<span class="bdg who" title="Assigned to someone else; shown because your tasks are under it">${who(g.head)}</span>`}${badges(g.head, today, 'list')}${pill(g.head)}</div>
+          <div class="meta">${idLink(g.head, 'id', `#${g.head.id}`)}<span>${esc(g.head.project)}</span>${g.own ? '' : `<span class="bdg who" title="Assigned to someone else; shown because your tasks are under it">${who(g.head)}</span>`}${badges(g.head, today, 'list')}${pill(g.head)}</div>
           ${addRow(g.head)}
         </div>` : '<div class="ghead card ctx"><div class="t">Tasks without a story or bug</div></div>');
 
@@ -101,7 +102,7 @@ export function render() {
   const avatar = r => `<button type="button" class="av${r.assignee ? '' : ' none'}" data-act="assign" title="${esc(r.assignee || 'Unassigned')}: change assignee" aria-label="Change assignee">${r.assignee ? esc(initials(r.assignee)) : '+'}</button>`;
   const listRow = (g, t) => `
         <div class="lr${state.pending.has(t.id) ? ' wait' : ''}${state.selected === t.id ? ' sel' : ''}${g.mineIds.has(t.id) ? '' : ' other'}${colOf(t) === 'done' ? ' fin' : ''}" data-id="${t.id}" tabindex="0">
-          ${circle(t)}<span class="rid">${t.id}</span><span class="rt">${esc(t.title)}</span>
+          ${circle(t)}${idLink(t, 'rid', t.id)}<span class="rt">${esc(t.title)}</span>
           <span class="rm">${badges(t, today, 'list')}</span>${pill(t)}
           ${avatar(t)}${actions(t)}
         </div>`;
@@ -109,7 +110,7 @@ export function render() {
     const done = g.tasks.filter(t => colOf(t) === 'done').length;
     const open = !g.head || !state.fold.has(g.head.id);
     const title = g.head
-      ? `${circle(g.head)}<span class="lt">${esc(g.head.title)}</span><span class="cnt">${done}/${g.tasks.length}</span><span class="lm">#${g.head.id} · ${esc(g.head.project)}</span>${pill(g.head)}${avatar(g.head)}${actions({ ...g.head, deletable: false })}`
+      ? `${circle(g.head)}<span class="lt">${esc(g.head.title)}</span><span class="cnt">${done}/${g.tasks.length}</span><span class="lm">${idLink(g.head, 'id', `#${g.head.id}`)} · ${esc(g.head.project)}</span>${pill(g.head)}${avatar(g.head)}${actions({ ...g.head, deletable: false })}`
       : '<span class="lt">Tasks without a story or bug</span>';
     return `
       <section class="lg">
@@ -187,15 +188,15 @@ async function renderPanel() {
   panel.innerHTML = `
     <div class="row"><b>#${r.id}</b><span class="hint">${esc(r.project)}</span><button type="button" class="x" id="p-close" aria-label="Close details">✕</button></div>
     <h2>${esc(r.title)}</h2>
+    <a href="${BACKLOG_URL}/work_packages/${r.id}" target="_blank" rel="noopener">Open detail page ↗</a>
+    <div class="meta">${[r.type, r.status, r.assignee || 'Unassigned', r.priority, r.due && `due ${r.due}`, sprintOf(r)].filter(Boolean).map(x => `<span class="bdg">${esc(x)}</span>`).join('')}</div>
     <div class="sec"><b>Log time</b>
       <input class="ctrl" type="date" id="p-date" value="${todayStr()}" max="${todayStr()}" aria-label="Date" />
       <div class="row">${CHIP_HOURS.map(h => `<button type="button" class="chipbtn" data-h="${h}">${h}</button>`).join('')}</div>
       <input class="ctrl" id="p-hours" placeholder="Hours, e.g. 1.5 or 1:30" aria-label="Hours" />
       <input class="ctrl" id="p-note" placeholder="Comment (optional)" aria-label="Comment" />
       <div class="row"><button type="button" class="ctrl primary" id="p-log">Log time</button><span class="hint" id="p-spent">${r.spent != null ? `${fmtH(r.spent)}${r.estimate ? ` of ${fmtH(r.estimate)}` : ''} h so far` : ''}</span></div>
-    </div>
-    <a href="${BACKLOG_URL}/work_packages/${r.id}" target="_blank" rel="noopener">Open in OpenProject ↗</a>`;
-
+    </div>`;
 }
 
 export function syncSelection() {

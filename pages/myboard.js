@@ -52,7 +52,7 @@ $('lanes').addEventListener('click', async e => {
     else if (act === 'add-ok') await addTask(id);
     return;
   }
-  if (e.target.closest('input, select, textarea')) return;
+  if (e.target.closest('a, input, select, textarea')) return;
   const pick = e.target.closest('[data-id]');
   if (!pick) return;
   state.selected = state.selected === pick.dataset.id ? null : pick.dataset.id;

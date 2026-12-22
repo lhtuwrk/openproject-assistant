@@ -330,6 +330,7 @@ const rt = {
   view: null,                  // 'all' while the story overview is open
   allFilter: 'all',            // all · open · done
   selected: null,              // wpId shown in the overview's detail
+  q: '',                       // the overview's search text
   openLevels: new Set(),       // levels whose story list is expanded in the lobby
   multi: new Set(),            // wpIds ticked in the overview for a bulk Planned / Defer
   lastTick: null,              // the last ticked wpId, the anchor of a shift-click range
@@ -2191,10 +2192,9 @@ function tick(id, on, shift) {
   render();
 }
 
-/** Ticks or unticks every story a level shows under the current filter. */
+/** Ticks or unticks every story a level shows under the current filter and search. */
 function tickLevel(key, on) {
-  const f = rt.allFilter;
-  for (const id of levelIds(key).filter(x => cardById(x) && (f === 'all' || (f === 'done' ? s.decisions[x] : !s.decisions[x]))))
+  for (const id of levelIds(key).filter(x => cardById(x) && inOverview(x)))
     on ? rt.multi.add(id) : rt.multi.delete(id);
   rt.bulkConfirm = false;
   render();
@@ -3740,11 +3740,11 @@ function factsHtml(card, d) {
       data-orig="${card.points ?? ''}" value="${card.points ?? ''}" placeholder="–" aria-label="Story points of #${esc(card.id)}" /><span class="pts-unit">pts</span></span>`;
   const open = f => (pickSt?.wp === card.id && pickSt.field === f ? 'true' : 'false');
   const status = d?.wp
-    ? `<button type="button" class="pick status-pick${savingCls(`${card.id}:status`)}" data-pick="status" data-wp="${esc(card.id)}" data-tone="${statusTone(L.status?.title)}"
+    ? `<button type="button" class="pick status-pick${savingCls(`${card.id}:status`)}" data-pick="status" data-wp="${esc(card.id)}" data-tone="${statusTone(L.status?.title)}" title="${esc(L.status?.title ?? '')}"
         aria-haspopup="listbox" aria-expanded="${open('status')}" aria-label="Status of #${esc(card.id)}: ${esc(L.status?.title ?? 'none')}. Change"><span class="nm">${esc(L.status?.title ?? '—')}</span></button>`
     : '<span class="fact-wait">…</span>';
   const assignee = d?.wp
-    ? `<button type="button" class="pick who-pick${savingCls(`${card.id}:assignee`)}" data-pick="assignee" data-wp="${esc(card.id)}"
+    ? `<button type="button" class="pick who-pick${savingCls(`${card.id}:assignee`)}" data-pick="assignee" data-wp="${esc(card.id)}" title="${esc(L.assignee?.title ?? 'Unassigned')}"
         aria-haspopup="listbox" aria-expanded="${open('assignee')}" aria-label="Assignee of #${esc(card.id)}: ${esc(L.assignee?.title ?? 'unassigned')}. Change">${avatar(idOf(L.assignee?.href), L.assignee?.title, L.assignee?.href)}<span class="nm">${esc(L.assignee?.title ?? 'Unassigned')}</span></button>`
     : '<span class="fact-wait">…</span>';
   const fact = (k, v, edit) => `<div class="fact${edit ? ' edit' : ''}"><span class="fact-k">${k}</span>${v}</div>`;
@@ -3903,6 +3903,14 @@ function stateOf(id) {
   return { key: 'open', label: 'Not planned' };
 }
 
+/** Whether the overview lists a story: its All / Not planned / Planned filter and the search. */
+function inOverview(id) {
+  const f = rt.allFilter, q = rt.q.trim().toLowerCase();
+  if (f !== 'all' && (f === 'done') !== !!s.decisions[id]) return false;
+  const c = rt.cards.get(id) ?? cardById(id);
+  return !q || `#${id} ${c.subject} ${c.assigneeName ?? ''} ${c.priority ?? ''} ${(c.labels ?? []).join(' ')}`.toLowerCase().includes(q);
+}
+
 /** The bar over the list while stories are ticked: plan, defer or reset them all. */
 function bulkBarHtml() {
   const ids = ticked();
@@ -3930,7 +3938,7 @@ function allHtml() {
   const f = rt.allFilter;
   const groups = PLAY_LEVELS.map(l => {
     const ids = levelIds(l.key).filter(id => cardById(id));
-    const shown = ids.filter(id => f === 'all' || (f === 'done' ? s.decisions[id] : !s.decisions[id]));
+    const shown = ids.filter(inOverview);
     const done = ids.filter(id => s.decisions[id]).length;
     const rows = shown.map(id => {
       const c = rt.cards.get(id) ?? cardById(id), st = stateOf(id);
@@ -3944,7 +3952,7 @@ function allHtml() {
     }).join('');
     return `<section class="all-group lvl-${lvlCls(l)}">
       <h3>${shown.length ? `<input type="checkbox" class="tick" data-role="tick-level" data-key="${esc(l.key)}"${shown.every(id => rt.multi.has(id)) ? ' checked' : ''} aria-label="Select every story in ${esc(l.short)}">` : ''}<span class="lvl-mark">${icon(lvlCls(l))}</span>${esc(l.short)} <span class="num muted">${done} / ${ids.length} planned</span></h3>
-      ${rows ? `<ul>${rows}</ul>` : `<p class="muted all-empty">${ids.length ? 'Nothing in this filter.' : 'No stories.'}</p>`}
+      ${rows ? `<ul>${rows}</ul>` : `<p class="muted all-empty">${ids.length ? (rt.q.trim() ? 'No match.' : 'Nothing in this filter.') : 'No stories.'}</p>`}
     </section>`;
   }).join('');
   const total = PLAY_LEVELS.flatMap(l => levelIds(l.key)).filter(id => cardById(id));
@@ -3970,6 +3978,7 @@ function allHtml() {
         <div class="seg" role="group" aria-label="Show">
           ${[['all', 'All'], ['open', 'Not planned'], ['done', 'Planned']].map(([k, label]) => `<button class="${f === k ? 'on' : ''}" data-act="filter" data-id="${k}" aria-pressed="${f === k}">${label}</button>`).join('')}
         </div>
+        <input type="search" class="ctrl all-search" data-role="all-search" value="${esc(rt.q)}" placeholder="Search id, title, assignee, label" aria-label="Search stories" />
       </div>
       ${bulkBarHtml()}
       <div class="all-list" data-role="all-list">${groups}</div>
@@ -4161,7 +4170,11 @@ async function onAction(act, el) {
     });
     case 'undo':     return undo();
     case 'all':      return toggleAll();
-    case 'select':   if (rt.selected === el.dataset.id) return; rt.selected = el.dataset.id; return render();
+    case 'select':
+      if (rt.selected !== el.dataset.id) { rt.selected = el.dataset.id; render(); }
+      // stacked layout: the detail sits under the list, so bring it into view
+      if (matchMedia('(max-width: 900px)').matches) document.querySelector('[data-role="all-detail"]')?.scrollIntoView({ block: 'start' });
+      return;
     case 'filter':   rt.allFilter = el.dataset.id; return render();
     case 'bulk-plan':    return decideTicked('plan');
     case 'bulk-plan-ok': return decideTicked('plan', true);
@@ -4534,6 +4547,10 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); rt.bulkFixed = null; render(); }
   else e.stopPropagation();   // typing must not trigger the page's P / D / N shortcuts
 }, true);
+
+document.addEventListener('input', e => {
+  if (e.target.dataset?.role === 'all-search') { rt.q = e.target.value; render(); }
+});
 
 document.addEventListener('change', async e => {
   const t = e.target;

@@ -812,6 +812,24 @@
     }
     #toast.show { display: flex; }
 
+    .all-search { flex: 1 1 100%; }
+    .all-list-wrap, .all-detail { container-type: inline-size; }
+    @container (max-width: 380px) {
+      .all-li .all-row { grid-template-columns: 10px 52px minmax(0, 1fr); }
+      .all-row .a-meta { display: none; }
+      .all-row .chip { width: 10px; height: 10px; padding: 0; font-size: 0; border-radius: 50%; background: currentColor; }
+      .all-row .chip svg { display: none; }
+    }
+    @container (max-width: 700px) {
+      .all-detail .facts { grid-template-columns: auto auto minmax(0, 1fr) minmax(0, 1fr); }
+      .all-detail .fact { padding-inline: var(--space-sm); }
+    }
+    @container (max-width: 500px) {
+      .all-detail .facts { grid-template-columns: repeat(4, auto); }
+      .all-detail .who-pick .nm { display: none; }
+      .all-detail .status-pick { font-size: 0; }
+      .all-detail .status-pick::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 50%; background: currentColor; }
+    }
     @media (max-width: 1100px) {
       .story { grid-template-columns: minmax(0, 1fr); }
       .story-side { position: static; max-height: none; overflow: visible; order: -1;
