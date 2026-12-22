@@ -332,12 +332,11 @@ const rt = {
   selected: null,              // wpId shown in the overview's detail
   q: '',                       // the overview's search text
   openLevels: new Set(),       // levels whose story list is expanded in the lobby
-  multi: new Set(),            // wpIds ticked in the overview for a bulk Planned / Defer
-  lastTick: null,              // the last ticked wpId, the anchor of a shift-click range
+  multi: new Set(),            // wpIds selected in the overview for a bulk Planned / Defer
+  lastTick: null,              // the last clicked wpId, the anchor of a shift-click range
   bulkFixed: null,             // bulk Fixed in version: the release being typed, or null while closed
   bulkBusy: '',                // what a running bulk write is doing
   bulkConfirm: false,          // bulk Planned is asking about stories still New / Reopened
-  shiftDown: false,            // shift was held when the last tick was clicked
   moreOpen: new Set(),         // levels whose "More filters" is open
   tab: 'desc',                 // desc · sub · rel · files
   saving: new Set(),           // `${wpId}:${field}` writes in flight
@@ -2182,20 +2181,26 @@ function applyFixed() {
   });
 }
 
-/** Ticks or unticks a story; with shift, the whole run of rows since the last tick. */
-function tick(id, on, shift) {
+/** Ctrl/Cmd+click adds or drops a story; Shift+click takes the run of rows from the last one. */
+function tick(id, shift) {
   const order = [...document.querySelectorAll('.all-row')].map(b => b.dataset.id);
-  const a = order.indexOf(rt.lastTick), b = order.indexOf(id);
-  const ids = shift && a >= 0 && b >= 0 ? order.slice(Math.min(a, b), Math.max(a, b) + 1) : [id];
-  for (const x of ids) on ? rt.multi.add(x) : rt.multi.delete(x);
-  rt.lastTick = id; rt.bulkConfirm = false;
+  // the story being read starts the selection, as in any list
+  if (!shift && !rt.multi.size && id !== rt.selected && order.includes(rt.selected)) rt.multi.add(rt.selected);
+  const a = order.indexOf(rt.lastTick ?? rt.selected), b = order.indexOf(id);
+  if (shift && a >= 0 && b >= 0) for (const x of order.slice(Math.min(a, b), Math.max(a, b) + 1)) rt.multi.add(x);
+  else {
+    rt.multi.has(id) ? rt.multi.delete(id) : rt.multi.add(id);
+    rt.lastTick = id;
+  }
+  rt.bulkConfirm = false;
   render();
 }
 
-/** Ticks or unticks every story a level shows under the current filter and search. */
-function tickLevel(key, on) {
-  for (const id of levelIds(key).filter(x => cardById(x) && inOverview(x)))
-    on ? rt.multi.add(id) : rt.multi.delete(id);
+/** Selects every story a level shows under the current filter and search, or drops them when all are. */
+function tickLevel(key) {
+  const ids = levelIds(key).filter(x => cardById(x) && inOverview(x));
+  const on = !ids.every(id => rt.multi.has(id));
+  for (const id of ids) on ? rt.multi.add(id) : rt.multi.delete(id);
   rt.bulkConfirm = false;
   render();
 }
@@ -3942,7 +3947,7 @@ function allHtml() {
     const done = ids.filter(id => s.decisions[id]).length;
     const rows = shown.map(id => {
       const c = rt.cards.get(id) ?? cardById(id), st = stateOf(id);
-      return `<li class="all-li${rt.multi.has(id) ? ' ticked' : ''}"><input type="checkbox" class="tick" data-role="tick" data-id="${esc(id)}"${rt.multi.has(id) ? ' checked' : ''} aria-label="Select #${esc(id)}"><button class="all-row${rt.selected === id ? ' sel' : ''}" data-act="select" data-id="${esc(id)}"${rt.selected === id ? ' aria-current="true"' : ''}>
+      return `<li class="all-li${rt.multi.has(id) ? ' ticked' : ''}"><button class="all-row${rt.selected === id ? ' sel' : ''}" data-act="select" data-id="${esc(id)}"${rt.selected === id ? ' aria-current="true"' : ''}${rt.multi.has(id) ? ' aria-pressed="true"' : ''}>
         <span class="chip ${st.key}">${st.key === 'plan' ? icon('check', 12) : ''}${esc(st.label)}</span>
         <span class="num muted">#${esc(id)}</span>
         <span class="a-subject">${esc(c.subject)}</span>
@@ -3951,7 +3956,7 @@ function allHtml() {
         data-orig="${c.points ?? ''}" value="${c.points ?? ''}" placeholder="–" aria-label="Story points of #${esc(id)}" /></span></li>`;
     }).join('');
     return `<section class="all-group lvl-${lvlCls(l)}">
-      <h3>${shown.length ? `<input type="checkbox" class="tick" data-role="tick-level" data-key="${esc(l.key)}"${shown.every(id => rt.multi.has(id)) ? ' checked' : ''} aria-label="Select every story in ${esc(l.short)}">` : ''}<span class="lvl-mark">${icon(lvlCls(l))}</span>${esc(l.short)} <span class="num muted">${done} / ${ids.length} planned</span></h3>
+      <h3>${shown.length ? `<button type="button" class="lvl-pick" data-act="tick-level" data-key="${esc(l.key)}" aria-pressed="${shown.every(id => rt.multi.has(id))}" title="Select every story in ${esc(l.short)}">` : ''}<span class="lvl-mark">${icon(lvlCls(l))}</span>${esc(l.short)}${shown.length ? '</button>' : ''} <span class="num muted">${done} / ${ids.length} planned</span></h3>
       ${rows ? `<ul>${rows}</ul>` : `<p class="muted all-empty">${ids.length ? (rt.q.trim() ? 'No match.' : 'Nothing in this filter.') : 'No stories.'}</p>`}
     </section>`;
   }).join('');
@@ -4128,7 +4133,7 @@ function hideToast() { $('toast').classList.remove('show'); }
 
 // ─── Events ───────────────────────────────────────────────────────────────────
 
-async function onAction(act, el) {
+async function onAction(act, el, ev) {
   const card = currentCard();
   const sel = rt.selected ? cardById(rt.selected) : null;
   switch (act) {
@@ -4171,10 +4176,18 @@ async function onAction(act, el) {
     case 'undo':     return undo();
     case 'all':      return toggleAll();
     case 'select':
-      if (rt.selected !== el.dataset.id) { rt.selected = el.dataset.id; render(); }
+      // Ctrl/Cmd or Shift+click selects stories for a bulk action; a plain click reads one.
+      if (ev?.ctrlKey || ev?.metaKey || ev?.shiftKey) return tick(el.dataset.id, ev.shiftKey);
+      rt.lastTick = el.dataset.id;
+      if (rt.selected !== el.dataset.id || rt.multi.size) {
+        rt.selected = el.dataset.id;
+        rt.multi.clear(); rt.bulkConfirm = false; rt.bulkFixed = null;
+        render();
+      }
       // stacked layout: the detail sits under the list, so bring it into view
       if (matchMedia('(max-width: 900px)').matches) document.querySelector('[data-role="all-detail"]')?.scrollIntoView({ block: 'start' });
       return;
+    case 'tick-level': return tickLevel(el.dataset.key);
     case 'filter':   rt.allFilter = el.dataset.id; return render();
     case 'bulk-plan':    return decideTicked('plan');
     case 'bulk-plan-ok': return decideTicked('plan', true);
@@ -4290,7 +4303,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && viewerEl) 
 
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-act]');
-  if (a && !a.disabled) onAction(a.dataset.act, a);
+  if (a && !a.disabled) onAction(a.dataset.act, a, e);
 });
 
 document.addEventListener('toggle', e => {
@@ -4538,7 +4551,7 @@ function commitSelect(t) {
   writeField(t.dataset.wp, t.dataset.field, t.value || null, t.dataset.parent || null);
 }
 let pickedWithPointer = null;
-document.addEventListener('pointerdown', e => { rt.shiftDown = e.shiftKey; pickedWithPointer = isWpSelect(e.target) ? e.target : null; });
+document.addEventListener('pointerdown', e => { pickedWithPointer = isWpSelect(e.target) ? e.target : null; });
 document.addEventListener('focusout', e => { if (isWpSelect(e.target)) commitSelect(e.target); });
 
 document.addEventListener('keydown', e => {
@@ -4554,8 +4567,6 @@ document.addEventListener('input', e => {
 
 document.addEventListener('change', async e => {
   const t = e.target;
-  if (t.dataset.role === 'tick') { const shift = rt.shiftDown; rt.shiftDown = false; return tick(t.dataset.id, t.checked, shift); }
-  if (t.dataset.role === 'tick-level') return tickLevel(t.dataset.key, t.checked);
   if (t.dataset.role === 'ai-model') return setModel(t.value);   // the storage listener repaints with it
   if (isWpSelect(t)) {
     if (pickedWithPointer === t) commitSelect(t);

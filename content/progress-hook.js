@@ -43,6 +43,7 @@
   // request goes out untouched. The confirm dialog itself is not time-limited.
   const CHECK_TIMEOUT_MS = 2000;
 
+  const LABEL_FIELD    = 'customField6';
   const FIXED_FIELD    = 'customField7';   // "Fixed in version", e.g. "2.35, 2.40, 2.47"
   const FIXED_STATUS   = 'resolved';
 
@@ -967,7 +968,10 @@
     responsible: /^\/api\/v3\/(users|groups|placeholder_users)\/\d+$/,
     parent:   /^\/api\/v3\/work_packages\/\d+$/,    // Add existing child
     version:  /^\/api\/v3\/versions\/\d+$/,         // bulk-select.js Defer
+    priority: /^\/api\/v3\/priorities\/\d+$/,       // bulk-select.js Change
   };
+  // Comma-separated text fields that bulk-select.js only ever adds to.
+  const ADD_FIELD = { fixedIn: [FIXED_FIELD, 'Fixed in version'], labelAdd: [LABEL_FIELD, 'Label'] };
 
   // A child's write also bumps its parent's lockVersion (derived progress, dates).
   // OpenProject's own cache would keep the old one, and its next edit of either —
@@ -1004,9 +1008,12 @@
       { source: 'blm-progress-hook', type: 'write-result', reqId: d.reqId, ...r }, location.origin);
 
     const isSubject = d.field === 'subject';
-    const isFixed = d.field === 'fixedIn';   // bulk-select.js: add releases to Fixed in version
-    const hrefOk = isFixed
+    const isPoints = d.field === 'storyPoints';
+    const adding = Object.hasOwn(ADD_FIELD, d.field) ? ADD_FIELD[d.field] : null;
+    const hrefOk = adding
       ? Array.isArray(d.add) && d.add.length > 0 && d.add.every(x => typeof x === 'string' && /^[\w.\- ]{1,30}$/.test(x))
+      : isPoints
+      ? Number.isInteger(d.value) && d.value >= 0 && d.value <= 1000
       : isSubject
       ? typeof d.value === 'string' && d.value.trim() !== '' && d.value.length <= 255
       : WRITE_HREF[d.field] && (
@@ -1025,19 +1032,20 @@
       };
       const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
       if (csrf) headers['X-CSRF-TOKEN'] = csrf;
-      let fixedBody = null;
-      if (isFixed) {
-        const field = (await schemaOf(current._links?.schema?.href))?.[FIXED_FIELD];
-        if (!field?.writable) { reply({ ok: false, message: 'Fixed in version is not editable on this work package' }); return; }
-        const formattable = field.type === 'Formattable';
-        const have = releaseList(formattable ? current[FIXED_FIELD]?.raw : current[FIXED_FIELD]);
+      let addBody = null;
+      if (adding) {
+        const [key, name] = adding;
+        const field = (await schemaOf(current._links?.schema?.href))?.[key];
+        const formattable = field?.type === 'Formattable';
+        if (!field?.writable || !(formattable || field.type === 'String')) { reply({ ok: false, message: `${name} is not editable on this work package` }); return; }
+        const have = releaseList(formattable ? current[key]?.raw : current[key]);
         if (d.add.every(x => have.includes(x))) { reply({ ok: true, skipped: true }); return; }
         const value = releaseList([...have, ...d.add].join(',')).join(', ');
-        fixedBody = { lockVersion, [FIXED_FIELD]: formattable ? { raw: value } : value };
+        addBody = { lockVersion, [key]: formattable ? { raw: value } : value };
       }
       const res = await window.fetch(`/api/v3/work_packages/${d.id}`, {
         method: 'PATCH', credentials: 'include', headers,
-        body: JSON.stringify(fixedBody ? fixedBody : isSubject
+        body: JSON.stringify(addBody ? addBody : isPoints ? { lockVersion, storyPoints: d.value } : isSubject
           ? { lockVersion, subject: d.value.trim() }
           : { lockVersion, _links: { [d.field]: { href: d.href } } }),
       });

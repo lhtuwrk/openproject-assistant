@@ -1100,10 +1100,15 @@ document.addEventListener('click', (e) => {
 const TIGHT_PX = 1400;
 let listQuery = '';
 let watchedBox = null;
-// A resize measures the table afresh, at its full size.
+// A resize measures the table afresh, at its full size. That is two layouts of a long
+// table, so it waits for a divider drag to settle.
+let resizeTimer = 0;
 const boxSize = new ResizeObserver(() => {
-  document.documentElement.classList.remove('blm-narrow', 'blm-tight');
-  fitTable();
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    document.documentElement.classList.remove('blm-narrow', 'blm-tight');
+    fitTable();
+  }, 150);
 });
 
 /** Two steps once the columns no longer fit: first only the titles are cut (blm-narrow);
@@ -1116,7 +1121,10 @@ function fitTable() {
   if (!root.classList.contains('blm-narrow') && table.offsetWidth > watchedBox.clientWidth + 1) root.classList.add('blm-narrow');
   root.classList.toggle('blm-tight', root.classList.contains('blm-narrow') && watchedBox.clientWidth < TIGHT_PX);
   const filters = table.tHead?.querySelector('.blm-filters');
-  if (filters) for (const th of filters.cells) th.style.top = `${table.tHead.rows[0].offsetHeight}px`;
+  if (filters && !filters.hidden) {
+    const top = `${table.tHead.rows[0].offsetHeight}px`;
+    for (const th of filters.cells) th.style.top = top;
+  }
   tagNarrowStatus();
 }
 
@@ -1266,7 +1274,12 @@ function showFilters(row) {
     th.classList.toggle('blm-open', !!key && (key === openFilter || !!colFilters[key]));
   }
   row.hidden = !row.querySelector('.blm-open');
+  const top = `${row.parentElement.rows[0].offsetHeight}px`;
+  for (const th of row.cells) th.style.top = top;
+  fillShown(row);
 }
+
+const fillShown = row => { for (const select of row.querySelectorAll('.blm-open > select')) fillOptions(select, row.closest('table')); };
 
 // The header box opens that column's filter; its name still opens OpenProject's column menu.
 document.addEventListener('click', (e) => {
@@ -1319,7 +1332,7 @@ function ensureHeaderFilters(table) {
     }
     showFilters(row);
   }
-  for (const select of row.querySelectorAll('select')) fillOptions(select, table);
+  fillShown(row);
 }
 
 /** Hides loaded rows that don't match the search and the column filters, and group headers left with none. */
@@ -1445,9 +1458,11 @@ function ensureRowObserver() {
 // The table itself is inside an Angular component that gets replaced on query
 // switch, so re-locate its tbody when it's swapped.
 let bodyFrame = 0;
+let listTimer = 0;
 new MutationObserver(() => {
+  listTimer ||= setTimeout(() => { listTimer = 0; ensureListTools(); }, 200);
   if (bodyFrame) return;
-  bodyFrame = requestAnimationFrame(() => { bodyFrame = 0; ensureRowObserver(); scheduleDetail(); ensureBurndownButton(); ensureListTools(); });
+  bodyFrame = requestAnimationFrame(() => { bodyFrame = 0; ensureRowObserver(); scheduleDetail(); ensureBurndownButton(); });
 }).observe(document.body, { childList: true, subtree: true });
 ensureRowObserver();
 ensureListTools();
