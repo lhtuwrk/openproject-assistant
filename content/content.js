@@ -1107,108 +1107,14 @@ document.addEventListener('click', (e) => {
   link.click();
 }, true);
 
-// --- List search and narrow cells -------------------------------------------
+// --- List search ---------------------------------------------------------------
 // The search only hides rows OpenProject has already loaded; it asks for nothing.
-// Below this pane width the full values would leave the titles too little room.
-const TIGHT_PX = 1400;
 let listQuery = '';
-let watchedBox = null;
-// A resize measures the table afresh, at its full size. That is two layouts of a long
-// table, so it waits for a divider drag to settle.
-let resizeTimer = 0;
-const boxSize = new ResizeObserver(() => {
-  clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => {
-    document.documentElement.classList.remove('blm-narrow', 'blm-tight');
-    fitTable();
-  }, 150);
-});
-
-// A heading too long for its narrow column shows its icon instead (16px box, 1.5px lines).
-const CALENDAR = '<rect x="2.25" y="3.25" width="11.5" height="10.5" rx="1.5"/><path d="M2.25 6.75h11.5M5.5 1.75v3M10.5 1.75v3"/>';
-const BOX = '<path d="M2.5 5.75 4 2.5h8l1.5 3.25v7.75h-11zM2.5 5.75h11"/>';
-const HEAD_ICONS = {
-  type: '<path d="M8 2l2.75 4.5h-5.5z"/><rect x="2.5" y="9" width="4.5" height="4.5" rx=".5"/><circle cx="11.25" cy="11.25" r="2.4"/>',
-  priority: '<path d="M4 14V2.5h8.5l-2 3 2 3H4"/>',
-  status: '<circle cx="8" cy="8" r="5.75"/><path d="M8 4.75a3.25 3.25 0 0 1 0 6.5z" fill="#000" stroke="none"/>',
-  assignee: '<circle cx="8" cy="5.25" r="2.75"/><path d="M2.75 13.75c.5-2.7 2.6-4.25 5.25-4.25s4.75 1.55 5.25 4.25"/>',
-  responsible: '<circle cx="6.5" cy="5.25" r="2.75"/><path d="M1.5 13.75c.4-2.7 2.3-4.25 5-4.25.8 0 1.5.1 2.2.4M10 12.25l1.6 1.5 2.9-3.25"/>',
-  author: '<path d="M10.75 2.75l2.5 2.5-8 8-3 .5.5-3zM9 4.5L11.5 7"/>',
-  storyPoints: '<circle cx="8" cy="3.75" r="1.75"/><path d="M4.75 5.75h6.5l1.75 7.75H3z"/>',
-  version: `${BOX}<path d="M6.5 8.5h3"/>`,
-  customField7: `${BOX}<path d="M5.75 9.5l1.6 1.5 2.9-3"/>`,   // Fixed in version
-  customField6: '<path d="M2.5 3.5v4.25L8.75 14 14 8.75 7.75 2.5H3.5a1 1 0 0 0-1 1z"/><circle cx="5.5" cy="5.5" r=".5"/>',   // Label
-  spentTime: '<circle cx="8" cy="8" r="5.75"/><path d="M8 4.75V8l2.25 1.5"/>',
-  estimatedTime: '<path d="M4 2h8M4 14h8M5 2v2.25L8 8l3-3.75V2M5 14v-2.25L8 8l3 3.75V14"/>',
-  remainingTime: '<path d="M8 2.25A5.75 5.75 0 1 1 2.25 8M8 4.75V8l2.25 1.5"/>',
-  startDate: `${CALENDAR}<circle cx="5.5" cy="10.25" r=".75" fill="#000"/>`,
-  dueDate: `${CALENDAR}<circle cx="10.5" cy="10.25" r=".75" fill="#000"/>`,
-  createdAt: `${CALENDAR}<path d="M8 8.75v3M6.5 10.25h3"/>`,
-  updatedAt: '<path d="M13 6.5A5.25 5.25 0 0 0 3.5 5M3 2.5v2.75h2.75M3 9.5A5.25 5.25 0 0 0 12.5 11M13 13.5v-2.75h-2.75"/>',
-};
-const headIconUrl = shapes => `url("data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${shapes}</svg>`)}")`;
-const SORT_ARROW_PX = 20;
-
-/** Swaps each heading that doesn't fit its column for its icon, and back. The name stays in
- *  the link, clipped, so it can be measured again and is still read aloud; a column
- *  without an icon ends in "…". Both show the full name on hover. */
-function iconHeadings(table) {
-  const keys = table.tHead?.querySelector('.blm-filters')?.cells;
-  const range = document.createRange();
-  const heads = [...(table.tHead?.rows[0].cells ?? [])].flatMap((th, i) => {
-    const link = th.querySelector('.generic-table--sort-header > a');
-    if (!link) return [];
-    range.selectNodeContents(link);
-    const text = link.textContent.trim();
-    const arrow = link.classList.contains('sort') ? SORT_ARROW_PX : 0;
-    // One letter is the "T" / "P" of "Type and priority as icons".
-    const cut = text.length === 1 || range.getBoundingClientRect().width + arrow > link.clientWidth;
-    return [{ th, cut, name: link.dataset.blmHead?.trim() ?? text, key: link.id || keys?.[i]?.dataset.blmCol }];
-  });
-  for (const { th, cut, name, key } of heads) {
-    const icon = cut && HEAD_ICONS[key] ? key : '';
-    if ((th.dataset.blmIcon ?? '') !== icon) { if (icon) th.dataset.blmIcon = icon; else delete th.dataset.blmIcon; }
-    if (cut && th.title !== name) th.title = name;
-  }
-}
-
-/** Two steps once the columns no longer fit: first only the titles are cut (blm-narrow);
- *  in a small pane the fields also shrink to dots and pictures (blm-tight). */
-function fitTable() {
-  const table = watchedBox?.querySelector('.work-package-table');
-  if (!table || !watchedBox.clientWidth) return;
-  const root = document.documentElement;
-  // Once narrow the table is as wide as its box, so there is nothing to measure until the box changes.
-  if (!root.classList.contains('blm-narrow') && table.offsetWidth > watchedBox.clientWidth + 1) root.classList.add('blm-narrow');
-  root.classList.toggle('blm-tight', root.classList.contains('blm-narrow') && watchedBox.clientWidth < TIGHT_PX);
-  if (root.classList.contains('blm-narrow')) iconHeadings(table);
-  const filters = table.tHead?.querySelector('.blm-filters');
-  if (filters && !filters.hidden) {
-    const top = `${table.tHead.rows[0].offsetHeight}px`;
-    for (const th of filters.cells) th.style.top = top;
-  }
-  tagNarrowStatus();
-}
 
 function ensureListStyles() {
   if (document.getElementById('blm-list-css')) return;
   const style = document.createElement('style');
   style.id = 'blm-list-css';
-  const t = 'html.blm-narrow.blm-narrow.blm-narrow .work-package-table';
-  const tight = 'html.blm-tight.blm-tight.blm-tight .work-package-table';
-  const headIcon = `${t} thead th[data-blm-icon] .generic-table--sort-header`;
-  const icons = `${tight} td:is(.type,.priority,.status,.assignee,.responsible,.author)`;
-  const row = `${t} tbody tr.wp-table--row > td`;
-  const iosType = `${tight} td.type .inline-edit--display-field[data-blm-type]`;
-  const iosPrio = `${tight} td.priority .inline-edit--display-field[data-blm-i-prio]`;
-  const jiraIcon = `${tight} td:is(.type,.priority):has(.blm-jx-icon):not(:has(ng-select))`;
-  // Column widths in px, by the heading's sort link; the subject takes what is left.
-  const cols = (scope, widths) => Object.entries(widths).map(([id, w]) => `${scope} thead th:has(a#${id}) { width:${w}px; }`).join(' ');
-  const full = { id: 56, type: 110, priority: 96, status: 130, assignee: 200, responsible: 200, author: 200,
-    storyPoints: 56, spentTime: 80, customField6: 150 };
-  const small = { type: 40, priority: 62, status: 48, assignee: 68, responsible: 68, author: 68,
-    storyPoints: 48, spentTime: 72, customField6: 130 };
   style.textContent = `
     .work-package-table tr[data-blm-q-out] { display:none !important; }
     .blm-legend { display:inline-flex; gap:12px; font-size:11px; font-weight:500; white-space:nowrap; }
@@ -1227,76 +1133,8 @@ function ensureListStyles() {
     html:is([data-blm-ios-theme="dark"], [data-blm-theme="dark"], [data-blm-ui2-theme="dark"]) .blm-filters option { background:#24242a; color:#eee; }
     .blm-q { flex:none; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; padding:0 8px 6px; }
     .blm-q input { height:30px; width:420px; max-width:100%; margin:0; padding:0 10px; font:inherit; font-size:13px;
-      border:1px solid rgba(128,128,128,.45); border-radius:8px; background:transparent; color:inherit; }
-
-    ${t} { table-layout:fixed !important; width:100% !important; min-width:760px;
-      padding-left:4px !important; padding-right:4px !important; }
-    ${t} thead th { width:72px; min-width:0 !important; max-width:none !important; height:auto !important; padding:0 4px !important; }
-    ${t} thead th:first-child { width:40px; }
-    ${t} thead th:last-child { width:32px; }
-    ${cols(t, full)}
-    ${cols(tight, small)}
-    ${t} thead th:has(a#subject) { width:auto; }
-    ${t} thead .generic-table--sort-header-outer { display:flex; align-items:center; padding-right:0 !important; min-width:0 !important; }
-    ${t} thead .generic-table--sort-header, ${t} thead .generic-table--sort-header a {
-      min-width:0 !important; white-space:nowrap !important; line-height:1.4; }
-    ${t} thead .generic-table--sort-header > a { position:relative; padding-right:0 !important; overflow:hidden; text-overflow:ellipsis; }
-    /* The name drops to a second line, below the clipped 16px */
-    ${headIcon} > a { height:16px; text-overflow:clip; }
-    ${headIcon} > a::before { content:""; display:block; width:16px; height:16px;
-      background:currentColor; -webkit-mask:var(--blm-head-icon) center / contain no-repeat; mask:var(--blm-head-icon) center / contain no-repeat; }
-    ${headIcon} > a.sort::after { position:absolute; left:17px; top:0; margin:0 !important; }
-    /* The Jira skin centres the points and right-aligns the times */
-    .blm-jira-wp th[data-blm-icon="storyPoints"] a:not(.sort)::before { margin:0 auto; }
-    .blm-jira-wp th[data-blm-icon$="Time"] a:not(.sort)::before { margin-left:auto; }
-    ${Object.entries(HEAD_ICONS).map(([key, shapes]) => `${t} thead th[data-blm-icon="${key}"] { --blm-head-icon:${headIconUrl(shapes)}; }`).join(' ')}
-    ${t} thead op-icon { display:none !important; }
-    /* One line a row: what doesn't fit ends in "…", the full value is on hover */
-    ${row} { min-width:0 !important; max-width:none !important; padding-left:4px !important; padding-right:4px !important;
-      white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; }
-    ${t}.blm-meter-list tbody tr.wp-table--row > td.subject { padding-right:112px !important; }
-    ${tight}.blm-meter-list tbody tr.wp-table--row > td.subject { padding-right:80px !important; }
-    ${tight} td.subject > button.blm-meter { width:72px; }
-    ${row} .wp-table--cell-container { padding-right:0 !important; }
-    ${row}:last-child { padding:0 !important; text-overflow:clip !important; }
-    ${row}.subject .wp-table--cell-container, ${row}.subject .inline-edit--display-field {
-      max-width:100% !important; white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; }
-    ${row}.subject .inline-edit--display-field { display:block !important; }
-    ${row}:has(.inline-edit--active-field) { overflow:visible !important; }
-    ${row} .inline-edit--active-field .ng-select { min-width:160px; }
-    ${t} tbody tr[class*="sums"] > td { overflow:visible !important; white-space:nowrap; }
-
-    /* Fields with a picture or a colour keep only that; the name is on hover */
-    ${icons} .wp-table--cell-container { display:block !important; }
-    ${icons} .wp-table--cell-container, ${icons} .inline-edit--display-field { padding:0 !important; margin:0 !important; }
-    ${icons} .op-principal--name { display:none !important; }
-    ${iosType}, ${iosType} *, ${iosPrio}, ${iosPrio} *, ${jiraIcon}, ${jiraIcon} * { font-size:0 !important; gap:0; }
-    ${iosPrio} { min-height:20px; }
-    ${iosType}::after { left:0 !important; }
-    ${tight} td.status .inline-edit--display-field, ${tight} td.status .inline-edit--display-field * {
-      font-size:0 !important; min-width:0 !important; background:transparent !important; }
-    ${tight} td.status .inline-edit--display-field::after { content:""; display:inline-block; width:12px; height:12px;
-      border-radius:50%; background:var(--blm-dot, #8b949e); vertical-align:middle; }`;
+      border:1px solid rgba(128,128,128,.45); border-radius:8px; background:transparent; color:inherit; }`;
   document.head.append(style);
-}
-
-// Status name -> the colour OpenProject gives it. Asked once per page, when a dot first shows.
-let statusColors = null;
-const loadStatusColors = () => (statusColors ??= fetch('/api/v3/statuses', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-  .then(r => (r.ok ? r.json() : null))
-  .then(j => new Map((j?._embedded?.elements ?? []).map(v => [v.name, v.color])))
-  .catch(() => new Map()));
-
-/** The dot's colour, and the status name on hover, for a status shrunk to a dot. */
-async function tagNarrowStatus() {
-  if (!document.documentElement.classList.contains('blm-tight')) return;
-  const colors = await loadStatusColors();
-  for (const td of document.querySelectorAll('.work-package-table td.status')) {
-    const name = td.querySelector('.inline-edit--display-field')?.textContent.trim();
-    if (!name || td.title === name) continue;
-    td.title = name;
-    td.style.setProperty('--blm-dot', colors.get(name) ?? '');
-  }
 }
 
 // ─── Column filters: a second header row, over the loaded rows only ──────────
@@ -1348,9 +1186,15 @@ function showFilters(row) {
     th.classList.toggle('blm-open', !!key && (key === openFilter || !!colFilters[key]));
   }
   row.hidden = !row.querySelector('.blm-open');
+  placeFilters(row);
+  fillShown(row);
+}
+
+/** Keeps the filter row stuck right below the headings, whose height differs per style. */
+function placeFilters(row) {
+  if (row.hidden) return;
   const top = `${row.parentElement.rows[0].offsetHeight}px`;
   for (const th of row.cells) th.style.top = top;
-  fillShown(row);
 }
 
 const fillShown = row => { for (const select of row.querySelectorAll('.blm-open > select')) fillOptions(select, row.closest('table')); };
@@ -1406,6 +1250,7 @@ function ensureHeaderFilters(table) {
     }
     showFilters(row);
   }
+  placeFilters(row);
   fillShown(row);
 }
 
@@ -1459,11 +1304,6 @@ function ensureListTools() {
   const table = document.querySelector('.work-package-table');
   if (!table || document.querySelector('.work-packages--show-view')) return;
   ensureListStyles();
-  const box = table.closest('.generic-table--results-container') ?? table.parentElement;
-  if (box !== watchedBox) {
-    boxSize.disconnect(); boxSize.observe(box); watchedBox = box;
-    document.documentElement.classList.remove('blm-narrow', 'blm-tight');
-  }
   const host = table.closest('wp-table');   // the bar sits right above it, outside the table's scroll
   if (host && !host.parentElement.querySelector(':scope > .blm-q')) {
     const bar = document.createElement('div');
@@ -1481,7 +1321,6 @@ function ensureListTools() {
   ensureHeaderFilters(table);
   if (listQuery || Object.keys(colFilters).length) applyListSearch();
   ensureMeterLegend();
-  fitTable();
 }
 
 let ensureFrame = 0;
