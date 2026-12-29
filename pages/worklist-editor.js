@@ -282,16 +282,20 @@ export function openEditor(host, { id, raw = '', html = '', draft = null, safe, 
 
   // ── Pictures ──
   async function addPictures(files) {
+    const tip = q('.ends .quiet'), was = tip.textContent;
+    bad('');
     for (const f of files) {
-      bad('Adding the picture…');
+      const say = part => { tip.textContent = `Adding the picture… ${Math.round(part * 100)}%`; };
+      say(0);
       try {
         const name = !f.name || f.name === 'image.png' ? `picture-${Date.now()}.png` : f.name;
-        const a = await uploadAttachment(id, new File([f], name, { type: f.type }));
+        const a = await uploadAttachment(id, new File([f], name, { type: f.type }), { onProgress: say });
         if (md) source.setRangeText(`<img class="op-uc-image" src="${a.href}" alt="">`, source.selectionStart, source.selectionEnd, 'end');
         else { insert(`<img class="op-uc-image" data-blob="${a.href}" alt=""><br>`); pictures(page); }
-        bad(''); note();
+        note();
       } catch (x) { bad(`The picture wasn't added: ${x.message}`); }
     }
+    tip.textContent = was;
   }
   file.onchange = () => { addPictures([...file.files]); file.value = ''; };
   const pics = d => [...(d?.files ?? [])].filter(f => f.type.startsWith('image/'));
@@ -311,7 +315,11 @@ export function openEditor(host, { id, raw = '', html = '', draft = null, safe, 
     d.querySelectorAll('span, font').forEach(x => x.replaceWith(...x.childNodes));
     insert(d.innerHTML); note();
   });
-  page.addEventListener('drop', e => { const p = pics(e.dataTransfer); if (!p.length) return; e.preventDefault(); addPictures(p); });
+  // Pictures go into the text. Other files are left to the page, which adds them to the story.
+  let moving = false;   // a picture of this text, dragged to another place in it
+  page.addEventListener('dragstart', () => { moving = true; });
+  page.addEventListener('dragend', () => { moving = false; });
+  host.firstElementChild.addEventListener('drop', e => { const p = pics(e.dataTransfer); if (moving || !p.length || p.length < e.dataTransfer.files.length) return; e.preventDefault(); addPictures(p); });
 
   // ── Keys and text ──
   page.addEventListener('click', e => {

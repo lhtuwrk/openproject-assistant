@@ -18,12 +18,13 @@
 import {
   fetchWorkPackage, fetchSubtasksOf, fetchSchema, fetchWorkPackageActivities, fetchRelations, fetchAttachments, fetchWatchers, fetchEditForm,
   fetchAvailableAssignees, fetchUserAvatar, fetchUserName, fetchBacklogBlob, fetchActiveProjects, fetchTaskTypeHref, patchWorkPackage, createWorkPackage,
-  postComment, uploadAttachment, markNotificationsRead, idFromHref, parseIsoHours, fetchTimeEntryForm, createTimeEntry, deleteTimeEntry,
+  postComment, markNotificationsRead, idFromHref, parseIsoHours, fetchTimeEntryForm, createTimeEntry, deleteTimeEntry,
 } from '../shared/api.js';
 import { requireHost } from '../shared/config.js';
 import { cachedMe, initials, avatarHue, todayStr } from '../shared/me.js';
 import { safeHtml } from '../shared/safe-html.js';
 import { openEditor, prepare } from './worklist-editor.js';
+import { createUploads } from './worklist-upload.js';
 import { createNav } from './worklist-nav.js';
 import { queryView, backlogsView, inboxView, readSchema } from './worklist-sources.js';
 
@@ -220,7 +221,7 @@ function makeRoom(mutate, also = []) {
   const table = $('list').querySelector('.table');
   if (still() || document.hidden || !table) { mutate(); return; }
   const { top, bottom } = $('list').getBoundingClientRect();
-  const ends = [...rowEls.values()].filter(r => { const b = r.offsetHeight && r.getBoundingClientRect(); return b && b.bottom > top && b.top < bottom; }).flatMap(r => [...r.querySelectorAll('.c-status, .c-assignee')]);
+  const ends = [...rowEls.values()].filter(r => { const b = r.offsetHeight && r.getBoundingClientRect(); return b && b.bottom > top && b.top < bottom; }).concat(table.querySelector('.colhead')).flatMap(r => [...r.querySelectorAll('.c-status, .c-assignee, .c-priority')]);
   const parts = [...$('bar').children, table, ...also, ...ends], left = e => e.getBoundingClientRect().left;
   const was = parts.map(left);
   mutate();
@@ -267,18 +268,8 @@ function look(name) {
 }
 const glyph = name => { const [tone, id] = look(name); return `<svg class="st" data-tone="${tone}" aria-hidden="true"><use href="#${id}"/></svg>`; };
 
-/** "VAB | Commercial financing – Clause preset" as what it is about and where it belongs, so a list of them can be told apart. */
-function split(subject) {
-  const where = subject.split(' | ').map(clean).filter(Boolean);
-  let main = where.pop() ?? '';
-  if (/^UI \/ /.test(main)) { const path = main.split(' / '); main = path.pop(); where.push(...path); }
-  const m = /^(.{2,44}?) [–-] (.+)$/.exec(main);
-  if (m) { where.push(m[1]); main = m[2]; }
-  return { main: main || subject, where: where.join(' · ') };
-}
-
 const titleOf = (wp, key) => clean(wp._links?.[key]?.title);
-const chip = name => `<span class="chip" data-tone="${look(name)[0]}">${glyph(name)}${esc(name)}</span>`;
+const chip = name => `<span class="chip" data-tone="${look(name)[0]}">${glyph(name)}<span class="w">${esc(name)}</span></span>`;
 const tile = name => { const k = typeKind(name); return `<span class="tile" data-kind="${k}" title="${esc(name)}">${icon(`t-${k}`, '')}<span class="sr">${esc(name)}</span></span>`; };
 const prio = name => { const p = prioTone(name); return `<svg class="pr" data-prio="${p}" role="img" aria-label="${esc(name)} priority"><use href="#p-${p}"/></svg>`; };
 
@@ -304,9 +295,9 @@ function textOf(wp, key) {
 const personHtml = (href, name) => {
   const id = idFromHref(href);
   loadAvatar(id);
-  return `<span class="who"><span class="av" data-user="${esc(id)}" style="--hue:${avatarHue(id)}" aria-hidden="true">${esc(initials(name))}</span><span>${esc(name)}</span></span>`;
+  return `<span class="who"><span class="av" data-user="${esc(id)}" style="--hue:${avatarHue(id)}" aria-hidden="true">${esc(initials(name))}</span><span class="w">${esc(name)}</span></span>`;
 };
-const NOBODY = '<span class="who quiet"><span class="av none" aria-hidden="true"></span><span>Unassigned</span></span>';
+const NOBODY = '<span class="who quiet"><span class="av none" aria-hidden="true"></span><span class="w">Unassigned</span></span>';
 
 // ─── What can be changed ──────────────────────────────────────────────────────
 
@@ -333,7 +324,7 @@ const statusHtml = (wp, inList) => editable(wp, 'status', chip(titleOf(wp, 'stat
 const assigneeHtml = (wp, inList) => { const n = titleOf(wp, 'assignee'); return editable(wp, 'assignee', n ? personHtml(wp._links.assignee.href, n) : NOBODY, inList); };
 const tagsHtml = wp => textOf(wp, LABEL_FIELD).split(',').map(clean).filter(Boolean).map(t => `<span class="tag">${esc(t)}</span>`).join('');
 
-/** Done and started subtasks as a small bar with their count; "!" when a done one is still below 100 %, which keeps the story's own progress low. */
+/** Done and started subtasks as a small bar with their count; hovering also tells of done ones still below 100 %, which keep the story's own progress low. */
 function meterHtml(id) {
   const kids = (kidsOf.get(String(id)) ?? []).map(k => wps.get(k));
   if (!kids.length) return '';
@@ -341,20 +332,19 @@ function meterHtml(id) {
   const done = kids.filter(k => statusTone(titleOf(k, 'status')) === 'done'), going = kids.filter(k => ['progress', 'test'].includes(tone(k))).length;
   const stale = done.filter(k => (k.percentageDone ?? 0) < 100).length;
   const say = `${done.length} of ${plural(n, 'subtask')} done${going ? `, ${going} in progress` : ''}${stale ? `. ${plural(stale, 'done subtask')} still below 100 %` : ''}`;
-  return `<span class="bar2" role="img" aria-label="${say}" title="${say}"><span class="track"><i style="flex:${done.length}" data-tone="done"></i><i style="flex:${going}" data-tone="progress"></i><i style="flex:${n - done.length - going}"></i></span>${done.length}/${n}${stale ? '<b>!</b>' : ''}</span>`;
+  return `<span class="bar2" role="img" aria-label="${say}" title="${say}"><span class="track"><i style="flex:${done.length}" data-tone="done"></i><i style="flex:${going}" data-tone="progress"></i><i style="flex:${n - done.length - going}"></i></span>${done.length}/${n}</span>`;
 }
 
 const CELL = {
   type: wp => tile(titleOf(wp, 'type')),
   id: wp => `<a href="${HOST}${urlOf(wp.id)}" tabindex="-1">${wp.id}</a>`,
   subject: wp => {
-    const { main, where } = split(wp.subject);
-    return `<span class="nm"><a class="name" href="${HOST}${urlOf(wp.id)}" tabindex="-1" data-k="link" title="${esc(wp.subject)}">${esc(main)}</a>${where ? `<span class="meta">${esc(where)}</span>` : ''}</span>${meterHtml(wp.id)}`;
+    return `<span class="nm"><a class="name" href="${HOST}${urlOf(wp.id)}" tabindex="-1" data-k="link" title="${esc(wp.subject)}">${esc(wp.subject)}</a></span>${meterHtml(wp.id)}`;
   },
-  priority: wp => { const p = titleOf(wp, 'priority'); return p ? `<span class="pp">${prio(p)}<span>${esc(p)}</span></span>` : ''; },
+  priority: wp => { const p = titleOf(wp, 'priority'); return p ? `<span class="pp">${prio(p)}<span class="w">${esc(p)}</span></span>` : ''; },
   status: wp => statusHtml(wp, true),
   assignee: wp => assigneeHtml(wp, true),
-  [LABEL_FIELD]: tagsHtml,
+  [LABEL_FIELD]: wp => { const tags = tagsHtml(wp); return tags && `${tags}<span class="tagn">${icon('i-tag')}${tags.split('</span>').length - 1}</span>`; },
   reason: wp => { const n = notes.get(String(wp.id)); return n ? `<span class="why">${esc(n.reasons.join(', '))}</span>` : ''; },
   noticed: wp => esc(notes.get(String(wp.id))?.when ?? ''),
   read: wp => `<button type="button" class="btn icon tick" data-act="read" data-wp="${wp.id}" tabindex="-1" aria-label="Mark #${wp.id} as read" title="Mark as read">${icon('i-check')}</button>`,
@@ -363,14 +353,26 @@ const WHOLE = new Set(['type', 'id', 'subject', 'status', 'assignee', 'reason', 
 /** Spent time isn't written but logged: pressing it opens the form for that. */
 const logButton = (wp, html, inList) => `<button type="button" class="edit val" data-log="${wp.id}" data-k="log"${inList ? ' tabindex="-1"' : ''} aria-haspopup="true" aria-label="Spent time: ${esc(textOf(wp, 'spentTime') || 'none')}. Log time" title="Log time">${html || '<span class="add">Log</span>'}</button>`;
 function cellHtml(wp, c) {
-  const html = CELL[c.id]?.(wp) ?? esc(textOf(wp, c.id));
+  const text = CELL[c.id] ? '' : esc(textOf(wp, c.id));
+  const html = CELL[c.id]?.(wp) ?? (DATED.test(c.id) ? text.replace(/,[^,]*$/, '<span class="hour">$&</span>') : text);
   if (c.id === 'spentTime') return logButton(wp, html, true);
   return WHOLE.has(c.id) || !canEdit(wp, c.id) ? html : editable(wp, c.id, html || '<span class="add">Add</span>', true, 'edit val');
 }
 const RIGHT = /^(storyPoints|percentageDone)$|Time$|Costs$/;
-const NAME_MIN = 280;   // with these widths Status is still in sight beside a story on a 1920 px screen, the side menu folded
+const DATED = /^(createdAt|updatedAt)$/;
+const CARD = 28;   // the card's and the row's padding
+const NAME_MIN = 280, NAME_GOOD = 400;   // up to NAME_GOOD the title goes before the other columns: see plan()
 const WIDTH = { type: 50, id: 66, assignee: 240, priority: 120, status: 140, storyPoints: 104, spentTime: 104, [LABEL_FIELD]: 204, createdAt: 180, updatedAt: 180, reason: 210, noticed: 180, read: 64, project: 170 };
 const PERSON = new Set(['author', 'responsible']);
+
+// Columns that can do with less: how wide they are then, in which turn they give way, and below what width their words
+// are left out (a function of the longest value where only whole words will do). First versions and other short texts, a few of which can be long (turn -1), then what loses nothing (it goes
+// down to its longest value, turn 0), the person last.
+const BRIEF = { status: [44, 4, n => 50 + n * 7.6], priority: [44, 1, n => 38 + n * 7], [LABEL_FIELD]: [56, 2, n => 40 + n * 7], createdAt: [118, 3, 165], updatedAt: [118, 3, 165], reason: [130, 3], assignee: [56, 5, 116] };
+const TEXT = /^(customField\d+|version|category|project)$/, TEXT_LEAST = 72;   // room for "26.12.C"
+const NEAR = new Set(['type', 'id', 'priority', 'status', 'assignee']);   // in sight beside the title, however narrow the list
+const HEAD = { status: 's-progress', priority: 'p-high', assignee: 'm-people', [LABEL_FIELD]: 'i-tag', spentTime: 'm-clock' };   // what a narrow column is headed by; the others by a short word
+const headWord = c => c.id === 'storyPoints' ? 'Pts' : /^fixed in/i.test(c.title) ? 'Fixed' : '';
 
 let cells = [];   // the view's columns in its own order, the type first as the card's picture: { id, title, w }
 function cellsOf({ columns }) {
@@ -383,7 +385,9 @@ function cellsOf({ columns }) {
 // shortcut: their object URLs live as long as the tab; revoke old ones if long sessions grow heavy.
 
 const sheet = new CSSStyleSheet();     // one rule per loaded avatar: every place showing that person gets it at once
-document.adoptedStyleSheets = [sheet];
+const colSheet = new CSSStyleSheet();  // the columns, as a rule: a custom property on the table would restyle everything in it
+colSheet.replaceSync('.colhead, .row { grid-template-columns: none; }');
+document.adoptedStyleSheets = [sheet, colSheet];
 const asked = new Set();
 function loadAvatar(id) {
   if (!/^\d+$/.test(id) || asked.has(id)) return;
@@ -465,8 +469,10 @@ function rowEl(id) {
     rowEls.set(id, el);
   }
   const wp = wps.get(id);
-  if (put(el, cells.map(c => `<div class="cell c-${esc(c.id)}${CELL[c.id] ? '' : ' x'}${RIGHT.test(c.id) ? ' right' : ''}" role="cell">${cellHtml(wp, c)}</div>`).join(''))) {
-    el._text = [id, wp.subject, ...view.columns.map(c => textOf(wp, c.id))].join(' ').toLowerCase();
+  if (put(el, cells.map(c => `<div class="cell c-${esc(c.id)}${CELL[c.id] ? '' : ' x'}${RIGHT.test(c.id) ? ' right' : ''}" role="cell"${c.id === 'type' || c.id === 'subject' || c.id === 'read' ? '' : ` title="${esc(textOf(wp, c.id))}"`}>${cellHtml(wp, c)}</div>`).join(''))) {
+    const texts = cells.map(c => textOf(wp, c.id));
+    el._text = [id, wp.subject, ...texts].join(' ').toLowerCase();
+    el._long = texts.map(t => t.length);
   }
   if (id === at.wp) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
   return el;
@@ -505,7 +511,7 @@ function render() {
     table = list.firstElementChild;
     put($('keys'), [['J', 'K', 'next, previous'], ['Enter', 'open'], ['S', 'status'], ['A', 'assignee'], ['T', 'log time'], ['O', 'full story'], ['F', 'full width'], ['/', 'filter'], ['Esc', 'close']].map(k => `<span>${k.slice(0, -1).map(x => `<kbd>${x}</kbd>`).join(' ')} ${k.at(-1)}</span>`).join(''));
   }
-  put(table.querySelector('.colhead'), cells.map(c => `<div class="cell c-${esc(c.id)}${RIGHT.test(c.id) ? ' right' : ''}" role="columnheader" title="${esc(c.title)}"${view.sorted?.[c.id] ? ` aria-sort="${view.sorted[c.id] === 'asc' ? 'ascending' : 'descending'}"` : ''}><span>${esc(c.title)}</span>${view.sorted?.[c.id] ? icon(view.sorted[c.id] === 'asc' ? 'i-rise' : 'i-down') : ''}</div>`).join(''));
+  put(table.querySelector('.colhead'), cells.map(c => `<div class="cell c-${esc(c.id)}${RIGHT.test(c.id) ? ' right' : ''}" role="columnheader" title="${esc(c.title)}"${headWord(c) ? ` data-word="${headWord(c)}"` : ''}${view.sorted?.[c.id] ? ` aria-sort="${view.sorted[c.id] === 'asc' ? 'ascending' : 'descending'}"` : ''}><span>${esc(c.title)}</span>${HEAD[c.id] ? icon(HEAD[c.id], 'ic head') : ''}${view.sorted?.[c.id] ? icon(view.sorted[c.id] === 'asc' ? 'i-rise' : 'i-down') : ''}</div>`).join(''));
 
   const need = terms();
   let shown = 0;
@@ -523,6 +529,7 @@ function render() {
     if (g.label !== null) put(x.head, `<button type="button" data-group="${esc(g.label)}" data-k="group" aria-expanded="${open}">${icon('i-chevron')}${view.groupBy === 'status' ? glyph(g.label) : ''}<b>${esc(g.label)}</b><span>${need.length ? `${mine} of ${g.count}` : g.count}${g.points ? ` · ${g.points} points` : ''}${g.note ? ` · ${esc(g.note)}` : ''}</span></button>`);
     return x.el;
   }));
+  cells.forEach((c, i) => { c.long = view.groups.reduce((n, g) => g.ids.reduce((m, id) => Math.max(m, rowEls.get(id)._long[i]), n), 0); });
   $('nomatch').hidden = !!shown;
   if (!shown) put($('nomatch'), `<p>No loaded row matches “${esc(filter)}”.</p><button type="button" class="btn" data-act="clear">Clear filter</button>`);
   const loaded = view.groups.reduce((n, g) => n + g.ids.length, 0);
@@ -539,16 +546,40 @@ function roving() {
 }
 const order = () => view.groups.filter(g => !collapsed.has(g.label)).flatMap(g => g.ids).filter(id => rowEls.get(id)?.hidden === false);
 
-/** Every column keeps its width and none is left out: a list with less room than they need scrolls sideways. */
-function fit(glide = false) {
-  const table = $('list').querySelector('.table');
-  if (!table || !view) return;
-  const key = cells.map(c => c.id).join();
-  if (table._key !== key) {
-    table._key = key;
-    table.style.setProperty('--cols', cells.map(c => c.id === 'subject' ? `minmax(${NAME_MIN}px, 1fr)` : `${c.w}px`).join(' '));
-    table.style.minWidth = `${cells.reduce((n, c) => n + (c.id === 'subject' ? NAME_MIN : c.w), 28)}px`;   // 28: the card's and the row's padding
+/**
+ * How the columns share the list. The title comes first, up to NAME_GOOD; then the other columns grow from their
+ * least to their full width, one turn after the other; what is left is the title's again. Every width is a steady
+ * function of the list's, written as CSS: while the sheet is dragged nothing jumps, and no script moves a column.
+ * None is left out: what doesn't fit is scrolled to, the NEAR ones last.
+ */
+function plan() {
+  const turn = c => c.id === 'status' && view.groupBy === 'status' ? 0.5 : BRIEF[c.id]?.[1] ?? (TEXT.test(c.id) ? -1 : 0);   // the group's name says it already
+  const sum = list => list.reduce((n, c) => n + c.least, 0), rest = cells.filter(c => c.id !== 'subject'), title = rest.length < cells.length;
+  for (const c of cells) c.least = /^(type|id|read)$/.test(c.id) ? c.w : Math.min(c.w, Math.round(BRIEF[c.id]?.[0] ?? Math.max(56, Math.min(TEXT.test(c.id) ? TEXT_LEAST : Infinity, 18 + c.long * 7.4))));   // 13 px Geist: about 7.4 px a character
+  const all = sum(rest), far = all - sum(rest.filter(c => NEAR.has(c.id))), good = title ? NAME_GOOD : 0, min = title ? NAME_MIN : 0;
+  let from = all + good;   // the room at which the next turn starts to grow
+  for (const t of [...new Set(rest.map(turn))].sort((a, b) => b - a)) {
+    const mine = rest.filter(c => turn(c) === t), gain = mine.reduce((n, c) => n + c.w - c.least, 0);
+    for (const c of mine) { c.from = from; c.part = gain ? (c.w - c.least) / gain : 0; }
+    from += gain;
   }
+  colSheet.cssRules[0].style.gridTemplateColumns = cells.map(c => c.id === 'subject' ? 'minmax(0, 1fr)' : c.part ? `clamp(${c.least}px, ${c.least}px + (100% - ${c.from}px) * ${c.part.toFixed(4)}, ${c.w}px)` : `${c.least}px`).join(' ');
+  return `clamp(${all + min + CARD}px, 100% + ${far}px, ${all + good + CARD}px)`;
+}
+
+/** Lays the columns out for this view, and leaves words out where a column has no room for them. */
+function fit(glide = false) {
+  const list = $('list'), table = list.querySelector('.table');
+  if (!table || !view) return;
+  const key = `${view.groupBy}|${cells.map(c => `${c.id}:${c.long}`)}`;
+  if (table._key !== key || table._cells !== cells) { table._key = key; table._cells = cells; table.style.minWidth = plan(); }   // a refresh makes new columns
+  const pad = getComputedStyle(list), room = Math.min(1800, list.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight)) - CARD;
+  const width = c => c.id === 'subject' ? Infinity : Math.min(c.w, c.least + Math.max(0, room - c.from) * c.part);
+  const words = c => { const n = BRIEF[c.id]?.[2]; return typeof n === 'function' ? Math.min(c.w, n(c.long)) : n; };
+  const small = cells.filter(c => width(c) < words(c)).map(c => c.id).join(' ');
+  if (table.dataset.small !== small) table.dataset.small = small;
+  const heads = table.querySelector('.colhead').children;
+  cells.forEach((c, i) => { if (HEAD[c.id] || headWord(c)) heads[i].classList.toggle('brief', width(c) < 18 + c.title.length * 6.6 + (view.sorted?.[c.id] ? 17 : 0)); });
   placeSel(glide);
 }
 
@@ -599,7 +630,7 @@ const decodeURIComponentSafe = s => { try { return decodeURIComponent(s); } catc
 /** One field's value as html, or '' when it has none. */
 function fieldHtml(wp, key) {
   if (key === LABEL_FIELD) return tagsHtml(wp);
-  if (key === 'date') { const [a, b] = [textOf(wp, 'startDate'), textOf(wp, 'dueDate')]; return a || b ? esc(a === b ? a : `${a || '…'} – ${b || '…'}`) : ''; }
+  if (key === 'date') { const [a, b] = [textOf(wp, 'startDate'), textOf(wp, 'dueDate')]; return esc(a && !b ? `From ${a}` : b && !a ? `Until ${b}` : a === b ? a : `${a} – ${b}`); }
   if (PERSON.has(key)) { const n = titleOf(wp, key); return n ? personHtml(wp._links[key].href, n) : ''; }
   if (key === 'percentageDone' && wp[key] != null) return `<span class="meter" aria-hidden="true"><i style="transform:scaleX(${wp[key] / 100})"></i></span>${esc(textOf(wp, key))}`;
   const v = textOf(wp, key);
@@ -635,10 +666,9 @@ function paintPanel() {
   const ids = view ? order() : [], i = ids.indexOf(id);
   $('ptop').querySelector('[data-act="prev"]').disabled = i < 1;
   $('ptop').querySelector('[data-act="next"]').disabled = i < 0 || i === ids.length - 1;
-  const { main, where } = split(wp?.subject ?? 'Loading…');
-  $('psubject').textContent = $('ptitle').textContent = main;
+  $('psubject').textContent = $('ptitle').textContent = wp?.subject ?? 'Loading…';
   $('psubject').title = wp?.subject ?? '';
-  put($('where'), wp ? `${editable(wp, 'type', esc(titleOf(wp, 'type')), false, 'edit val')}${where ? ` · ${esc(where)}` : ''}` : '');
+  put($('where'), wp ? editable(wp, 'type', esc(titleOf(wp, 'type')), false, 'edit val') : '');
   $('retitle').hidden = !wp?._links.updateImmediately;
   if (at.full) tell({ type: 'title', title: wp ? `#${id} ${wp.subject}` : `#${id}` });
   paintTabs();
@@ -690,7 +720,7 @@ new ResizeObserver(([e]) => {
 }).observe($('pscroll'));
 
 const PANE_TOP = {
-  files: wp => wp?._links.addAttachment ? '<label class="btn drop"><input type="file" multiple data-upload class="sr">Add files</label>' : '',
+  files: wp => wp?._links.addAttachment ? `<label class="dropzone"><input type="file" multiple data-upload data-k="upload" class="sr">${icon('i-rise')}<span><b>Choose files</b> or drop them anywhere on this story</span></label>` : '',
 };
 const drafts = new Map();   // "c" or "d" + story id -> a comment or description not saved yet: { html } or { raw }
 const NOTHING = { activity: 'Nothing has happened here yet.', files: 'No files.', relations: 'No relations.', watchers: 'Nobody is watching.' };
@@ -1294,12 +1324,67 @@ document.addEventListener('submit', async e => {
   form.dataset.busy = '1';
   try { await SUBMIT[what](form); } catch (x) { toast(`Not saved: ${x.message}`); } finally { delete form.dataset.busy; }
 });
-document.addEventListener('change', async e => {
+document.addEventListener('change', e => {
   if (e.target.matches('[data-auto]')) { setShows({ hideAuto: e.target.checked }); return; }
   if (!e.target.matches('[data-upload]')) return;
-  const id = at.wp;
-  for (const file of e.target.files) try { await uploadAttachment(id, file); } catch (x) { toast(`${file.name} wasn't added: ${x.message}`); }
-  loadExtras(id);
+  attach(at.wp, [...e.target.files]);
+  e.target.value = '';   // the same file can be chosen again
+});
+
+// ─── Adding files ─────────────────────────────────────────────────────────────
+
+const uploads = createUploads({ el: $('uploads'), esc, icon, size, toast, async added(id, file, last) {
+  const x = extras.get(id);
+  if (x?.files) x.files = [...x.files, file];
+  if (at.wp !== id) return;
+  paintTabs();
+  if (!last) return;
+  await loadingExtras.get(id);   // asked before this file was there
+  if (at.wp === id) loadExtras(id);
+} });
+/** Files for a story. Its Files tab comes forward, unless something is being written. */
+function attach(id, files) {
+  if (!files.length) return;
+  uploads.add(id, files);
+  if (!document.querySelector('.editor')) showTab('files');
+}
+
+// Files dragged in from outside: anywhere on the open story, or, pictures only, into the text being written.
+let inside = false, dropTimer = 0;   // inside: the drag started on this page (a row, a pin, a picture)
+const fromOutside = e => !inside && e.dataTransfer.types.includes('Files');
+function dropSpot(e) {
+  const ed = e.target.closest?.('.editor');
+  if (ed && [...e.dataTransfer.items].every(i => i.type.startsWith('image/'))) return ed;
+  return e.target.closest?.('#panel') && wps.get(at.wp)?._links.addAttachment ? $('panel') : null;
+}
+function showSpot(el, n = 0) {
+  document.querySelectorAll('.dropping').forEach(x => { if (x !== el) x.classList.remove('dropping'); });
+  if (!el) return;
+  el.classList.add('dropping');
+  if (el === $('panel')) $('veiltext').textContent = `Drop to add ${n === 1 ? 'this file' : `${n} files`} to #${at.wp}`;
+}
+document.addEventListener('dragstart', e => { inside = !e.defaultPrevented; });
+document.addEventListener('dragend', () => { inside = false; });
+document.addEventListener('dragover', e => {
+  if (!fromOutside(e)) return;
+  e.preventDefault();   // dropped beside the story, a file would replace the page
+  const spot = dropSpot(e);
+  e.dataTransfer.dropEffect = spot ? 'copy' : 'none';
+  showSpot(spot, e.dataTransfer.items.length);
+  clearTimeout(dropTimer);
+  dropTimer = setTimeout(showSpot, 200, null);   // it keeps coming while the files are held here, and simply stops when they leave
+});
+document.addEventListener('drop', e => {
+  const ours = fromOutside(e), taken = e.defaultPrevented;
+  inside = false;
+  if (!ours) return;
+  e.preventDefault();
+  clearTimeout(dropTimer);
+  showSpot(null);
+  if (taken || dropSpot(e) !== $('panel')) return;
+  const items = [...e.dataTransfer.items], files = items.filter(i => !i.webkitGetAsEntry()?.isDirectory).map(i => i.getAsFile()).filter(Boolean);
+  if (files.length < items.length) toast("A folder can't be added. Drop the files in it instead.");
+  attach(at.wp, files);
 });
 
 // ─── Dragging a story to another group ────────────────────────────────────────

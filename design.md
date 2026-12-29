@@ -409,10 +409,13 @@ shadows and motion are named at the top of `worklist.css`, light then dark, and 
   of room it has three columns: text and subtasks, the fields, and the activity (or files, relations,
   watchers), with the title and the four tiles sharing one row.
 - Nothing OpenProject showed is dropped: every column of the saved view in its order (the type as the
-  card's tinted tile), every field of the type's schema in OpenProject's own groups. Columns keep
-  their width; with less room the list scrolls sideways. Empty fields wait behind one button.
-- A row is 56 px: the name at 14.5 px, under it where the story belongs (the part of a title before
-  the last "|" or "–"; the full title is the tooltip), the subtask bar at its right.
+  card's tinted tile), every field of the type's schema in OpenProject's own groups. The title
+  comes first, up to 400 px; then the other columns grow from their least (an icon, a picture, the longest
+  value) to their full width, one after the other, the assignee first. Every width is a steady function of the
+  list's (`plan()` in `worklist.js`), so nothing jumps while the sheet is dragged; words fade once there is no
+  place for them, and stay in the tooltip. What still doesn't fit is scrolled to. Empty fields wait behind one button.
+- A row is 56 px: the title as OpenProject has it at 14.5 px, on up to two lines (all of it is
+  the tooltip), the subtask bar at its right.
 - Fields are iOS grouped lists: a small upper-case heading, a card, name left, value right, in a
   narrow column beside the text from 700 px of room.
 - Everything is changed by clicking it: a value opens its list or small form in the menu, the title
@@ -432,6 +435,10 @@ shadows and motion are named at the top of `worklist.css`, light then dark, and 
   frame (`--w`) sits on the elements that use it and is registered as not inherited; rows out of sight
   are skipped (`content-visibility`); shadows fade on a layer of their own; when a story opens,
   everything is changed first and measured once.
+- Files dragged onto the open story are added to it, wherever on it they land: a dashed veil says so while
+  they are held there, and the Files tab comes forward. Pictures dropped on a text being written go into
+  the text. A tray at the bottom right shows each file's progress, Cancel and Try again, and stays while
+  the reader goes on to other stories.
 - Spent time is logged, not written: Log time in the sheet's bar, T, or a click on the field opens one
   small form (subtask, hours, day, activity, comment) with Undo.
 - Keys: J K, Enter, S, A, T, E, O, F, /, Esc. One row at a time is in the Tab order.

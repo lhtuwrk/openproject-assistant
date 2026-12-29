@@ -24,6 +24,7 @@ async function base() {
 const READ_TIMEOUT_MS  = 15000;
 const WRITE_TIMEOUT_MS = 20000;
 const BLOB_TIMEOUT_MS  = 30000;
+const UPLOAD_STALL_MS  = 60000;   // an upload may take as long as it needs, but not stand still this long
 const PAGE_CONCURRENCY = 4;
 
 const inflightGets = new Map();   // path -> Promise<Object>
@@ -278,21 +279,20 @@ export async function patchWorkPackage(wpId, changes) {
   return apiWrite('PATCH', `/api/v3/work_packages/${wpId}`, { lockVersion, ...changes });
 }
 
-/** A JSON (or, for a FormData body, multipart) write with the session cookie; throws
+/** A JSON write with the session cookie; throws
  *  with OpenProject's own message when it refuses. */
 async function apiWrite(method, path, body, { timeoutMs = WRITE_TIMEOUT_MS, signal } = {}) {
   return withTimeout(timeoutMs, path, async () => {
     const BASE = await base();
-    const isForm = body instanceof FormData;
     const res = await fetch(`${BASE}${path}`, {
       method,
       credentials: 'include',
       headers: {
         Accept: 'application/hal+json',
         'X-Requested-With': 'XMLHttpRequest',
-        ...(isForm ? {} : { 'Content-Type': 'application/json' }),
+        'Content-Type': 'application/json',
       },
-      body: isForm ? body : JSON.stringify(body),
+      body: JSON.stringify(body),
       signal: timeoutSignal(timeoutMs, signal),
     });
     const data = await res.json().catch(err => {
@@ -501,15 +501,40 @@ export async function fetchAttachments(wpId) {
  * Uploads a file as a new attachment of a work package.
  * @param {number|string} wpId
  * @param {File} file
- * @param {{description?: string}} [opts]
+ * @param {{description?: string, onProgress?: (part: number) => void, signal?: AbortSignal}} [opts]
+ *   onProgress is told how much has been sent, 0 to 1; at 1 OpenProject is still storing it
  * @returns {Promise<{id:string, name:string, size:number, type:string, created:string, author:string, href:string}>}
  */
-export async function uploadAttachment(wpId, file, { description } = {}) {
+export async function uploadAttachment(wpId, file, { description, onProgress, signal } = {}) {
   const fd = new FormData();
   fd.append('metadata', JSON.stringify({ fileName: file.name, ...(description ? { description: { raw: description } } : {}) }));
   fd.append('file', file, file.name);
-  const a = await apiWrite('POST', `/api/v3/work_packages/${wpId}/attachments`, fd);
-  return attachmentRow(a);
+  const url = `${await base()}/api/v3/work_packages/${wpId}/attachments`;
+  signal?.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();   // fetch() can't tell how far an upload is
+    let timer = 0, stalled = false;
+    const alive = () => { clearTimeout(timer); timer = setTimeout(() => { stalled = true; x.abort(); }, UPLOAD_STALL_MS); };
+    const stop = () => x.abort();
+    x.open('POST', url);
+    x.withCredentials = true;
+    x.responseType = 'json';
+    x.setRequestHeader('Accept', 'application/hal+json');
+    x.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+    x.upload.onprogress = e => { alive(); if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
+    x.onload = () => {
+      if (x.status >= 200 && x.status < 300 && x.response) { resolve(attachmentRow(x.response)); return; }
+      const err = new Error(x.response?.message ?? (x.status === 413 ? 'the file is too large for this server' : `HTTP ${x.status}`));
+      if (x.status === 401) err.code = 'NOT_AUTHENTICATED';
+      reject(err);
+    };
+    x.onerror = () => reject(new Error('the connection was lost'));
+    x.onabort = () => reject(stalled ? new Error('the server stopped answering') : signal.reason);
+    x.onloadend = () => { clearTimeout(timer); signal?.removeEventListener('abort', stop); };
+    signal?.addEventListener('abort', stop);
+    alive();
+    x.send(fd);
+  });
 }
 
 /**
