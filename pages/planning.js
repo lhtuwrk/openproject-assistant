@@ -1438,6 +1438,33 @@ function aiPanelHtml(id) {
 
 // ─── Actions ──────────────────────────────────────────────────────────────────
 
+/** True in the lobby when it was opened from a started quest (Edit setup), so Continue replaces Start. */
+const editing = () => s.phase === 'lobby' && s.resumeKey !== undefined;
+
+/** Back to the lobby mid-quest: decisions, clocks and the story on the table are kept. */
+function editSetup() {
+  if (s.phase !== 'play') return;
+  pause();
+  s.resumeKey = curLevel()?.key ?? '';
+  s.phase = 'lobby'; rt.view = null; rt.ui = { mode: null };
+  save(); render();
+}
+
+/** Resumes after Edit setup: new or changed levels get their minutes, levels already played keep theirs. */
+function continueQuest() {
+  if (!editing()) return;
+  const key = s.resumeKey;
+  for (const l of PLAY_LEVELS) syncOrder(l.key);
+  const plan = timePlan();
+  for (const l of PLAY_LEVELS) if (!(s.elapsed[l.key] > 0) || l.key === key) s.budgets[l.key] = plan.minutes(l.key);
+  const at = LEVELS.findIndex(l => l.key === key);
+  s.level = at >= 0 ? at : Math.min(s.level, LEVELS.length - 1);
+  if (at < 0) s.intro = true;   // the level you were on is gone: start the one now in its place
+  delete s.resumeKey;
+  s.phase = 'play';
+  save(); render();
+}
+
 function startQuest() {
   if (!s.projectId || !s.versionId) return;
   s.phase = 'play'; s.level = 0; s.intro = true;
@@ -2771,7 +2798,7 @@ function errorHtml(err) {
 function renderBar() {
   const info = $('bar-info'), actions = $('bar-actions');
   if (s.phase === 'lobby') {
-    info.innerHTML = `<span>Sprint planning, ${startAt()}–${endAt()}</span>`;
+    info.innerHTML = `<span>Sprint planning, ${startAt()}–${endAt()}</span>${editing() ? '<span>Editing a started quest — your progress is kept</span>' : ''}`;
     actions.innerHTML = '';
     return;
   }
@@ -2789,6 +2816,7 @@ function renderBar() {
     ? `${allBtn}
        ${s.intro ? '' : `<button data-act="pause" title="Space">${s.runningSince ? 'Pause' : 'Resume'} <kbd>Space</kbd></button>`}
        <button data-act="new-story" title="Write a story into this sprint; it joins the level its priority and label put it in">+ New story</button>
+       <button data-act="edit-setup" title="Change grouping, order, minutes or breaks, then continue where you were">Edit setup</button>
        <button data-act="refresh" title="Reload stories from OpenProject">↻ Refresh</button>
        <button class="ghost" data-act="end">End game</button>`
     : allBtn;
@@ -2949,14 +2977,14 @@ function lobbyHtml() {
           ${thin.length ? `<span class="warn-text">${esc(thinNames(thin))} ${thin.length === 1 ? 'gives' : 'give'} each story under ${THIN_MIN} min — lengthen the session, take stories out of the sprint, or raise ${thin.length === 1 ? 'its' : 'their'} Min/story under Edit grouping</span>`
             : plan.spare >= 1 ? `<span class="text2">every story gets its full Min/story, with ${Math.round(plan.spare)} min to spare</span>` : ''}
           <span class="spacer"></span>
-          <button class="primary big" data-act="start"${ready ? '' : ' disabled'}>Start quest</button>
+          <button class="primary big" data-act="${editing() ? 'continue' : 'start'}"${ready ? '' : ' disabled'}>${editing() ? 'Continue quest' : 'Start quest'}</button>
         </div>
       </section>
       <aside class="panel lobby-setup" aria-label="Setup">
         <label class="field"><span>Project</span>
-          <select class="ctrl" data-set="project"><option value="">Choose a project</option>${projOpts}</select></label>
+          <select class="ctrl" data-set="project"${editing() ? ' disabled' : ''}><option value="">Choose a project</option>${projOpts}</select></label>
         <label class="field"><span>Sprint to plan</span>
-          <select class="ctrl" data-set="version"${s.projectId ? '' : ' disabled'}><option value="">Choose a version</option>${verOpts}</select></label>
+          <select class="ctrl" data-set="version"${s.projectId && !editing() ? '' : ' disabled'}><option value="">Choose a version</option>${verOpts}</select></label>
         <label class="field"><span>Sort stories in a level by</span>
           <select class="ctrl" data-set="sort"${s.phase === 'lobby' ? '' : ' disabled'}>${[['priority', 'Priority, then label order'], ['points', 'Story points (biggest first)'], ['id', 'Ticket number']].map(([k, n]) => `<option value="${k}"${s.sortBy === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
         <p class="muted" style="font-size:var(--text-xs)">Only the sprint's open stories are dealt (their subtasks come with them). Labels come from the Label field; priorities from Priority.</p>
@@ -4100,6 +4128,8 @@ async function onAction(act, el, ev) {
   const sel = rt.selected ? cardById(rt.selected) : null;
   switch (act) {
     case 'start':    return startQuest();
+    case 'edit-setup': return editSetup();
+    case 'continue': return continueQuest();
     case 'up':       return moveLevel(el.dataset.key, -1);
     case 'down':     return moveLevel(el.dataset.key, +1);
     case 'order-reset': s.levelOrder = [...DEFAULT_ORDER]; applyOrder(); save(); return render();
