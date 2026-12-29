@@ -211,6 +211,20 @@ export async function fetchWorkPackagesByQuery(projectId, queryId, maxPages = 1)
 }
 
 /**
+ * A saved view as OpenProject runs it: its columns, grouping and sort order (`_links`), and one
+ * page of its results (`_embedded.results`: groups with counts and sums, full work packages).
+ * @param {string|null} queryId  null = the project's default view
+ * @param {{project?: string|null, offset?: number, signal?: AbortSignal}} [opts]  project slug, for the default view;
+ *   with a signal the request is always a new one, never joined to one already under way
+ * @returns {Promise<Object>}
+ */
+export async function fetchQuery(queryId, { project = null, offset = 1, signal } = {}) {
+  const path = queryId ? `/queries/${encodeURIComponent(queryId)}`
+    : `${project ? `/projects/${encodeURIComponent(project)}` : ''}/queries/default`;
+  return apiFetch(`/api/v3${path}?pageSize=200&offset=${offset}`, { signal });
+}
+
+/**
  * Fetches a single work package by id (regardless of which version it currently
  * belongs to).  Used to re-fetch stories that have LEFT a tracked version so their
  * activity can still be replayed.  Throws HTTP 404 if the WP was deleted.
@@ -369,6 +383,86 @@ export async function fetchChildWorkPackages(wpId) {
     if (page.length < 200) break;
   }
   return items;
+}
+
+/**
+ * The direct children of many work packages at once, each with its `parent` link.
+ * @param {Array<number|string>} parentIds
+ * @returns {Promise<Array>}  raw work packages
+ */
+export async function fetchSubtasksOf(parentIds) {
+  const out = [];
+  for (let i = 0; i < parentIds.length; i += 100) {
+    const filters = encodeURIComponent(JSON.stringify([{ parent: { operator: '=', values: parentIds.slice(i, i + 100).map(String) } }]));
+    out.push(...await collectPages(offset => `/api/v3/work_packages?filters=${filters}&sortBy=${encodeURIComponent('[["id","asc"]]')}&pageSize=200&offset=${offset}`, 200));
+  }
+  return out;
+}
+
+/** The schema a work package's `schema` link names: its fields' names and the groups OpenProject shows them in. */
+export async function fetchSchema(href) {
+  return apiFetch(href);
+}
+
+/** Work packages by id, as OpenProject returns them. */
+export async function fetchRawWorkPackages(ids) {
+  const out = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const filters = encodeURIComponent(JSON.stringify([{ id: { operator: '=', values: ids.slice(i, i + 100).map(String) } }]));
+    out.push(...await collectPages(offset => `/api/v3/work_packages?filters=${filters}&pageSize=200&offset=${offset}`, 200));
+  }
+  return out;
+}
+
+/** The unread notifications, newest first: `pages` pages of 100, and how many there are in all. */
+export async function fetchNotifications({ pages = 1 } = {}) {
+  const filters = encodeURIComponent(JSON.stringify([{ readIAN: { operator: '=', values: ['f'] } }]));
+  const got = await Promise.all(Array.from({ length: pages }, (_, i) => apiFetch(`/api/v3/notifications?pageSize=100&offset=${i + 1}&filters=${filters}`)));
+  return { total: got[0].total ?? 0, items: got.flatMap(p => p._embedded?.elements ?? []) };
+}
+
+/** How many notifications are unread. */
+export async function fetchUnreadCount() {
+  const filters = encodeURIComponent(JSON.stringify([{ readIAN: { operator: '=', values: ['f'] } }]));
+  return (await apiFetch(`/api/v3/notifications?pageSize=1&filters=${filters}`)).total ?? 0;
+}
+
+/** The saved views of a project that this user can see: name, starred, public. */
+export async function fetchSavedViews(projectId) {
+  const filters = encodeURIComponent(JSON.stringify([{ project_identifier: { operator: '=', values: [String(projectId)] } }]));
+  return (await apiFetch(`/api/v3/queries?pageSize=500&filters=${filters}`))._embedded?.elements ?? [];
+}
+
+/** One of OpenProject's own pages as html, for what the API doesn't tell (its menus). */
+export async function fetchPageHtml(path) {
+  return withTimeout(READ_TIMEOUT_MS, path, async () => {
+    const res = await fetch(`${await base()}${path}`, { credentials: 'include', headers: { Accept: 'text/html' }, signal: timeoutSignal(READ_TIMEOUT_MS) });
+    if (!res.ok || /\/login/.test(new URL(res.url).pathname)) throw new Error(`HTTP ${res.status}`);
+    return res.text();
+  });
+}
+
+/** Marks these notifications as read. */
+export async function markNotificationsRead(ids) {
+  for (let i = 0; i < ids.length; i += PAGE_CONCURRENCY) {
+    await Promise.all(ids.slice(i, i + PAGE_CONCURRENCY).map(id => apiWrite('POST', `/api/v3/notifications/${id}/read_ian`, {})));
+  }
+}
+
+/** OpenProject's own rendering of rich text as it would look in a work package. */
+export async function renderMarkdown(raw, wpId) {
+  return withTimeout(READ_TIMEOUT_MS, 'preview', async () => {
+    const res = await fetch(`${await base()}/api/v3/render/markdown?context=/api/v3/work_packages/${wpId}`, {
+      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'text/plain', 'X-Requested-With': 'XMLHttpRequest' }, body: raw, signal: timeoutSignal(READ_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.text();
+  });
+}
+
+/** The people watching a work package. */
+export async function fetchWatchers(wpId) {
+  return (await apiFetch(`/api/v3/work_packages/${wpId}/watchers`))._embedded?.elements ?? [];
 }
 
 /**

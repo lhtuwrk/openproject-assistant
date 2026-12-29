@@ -154,8 +154,24 @@ async function initSkin() {
     document.getElementById('skin-desc').textContent = opt?.dataset.desc ?? '';
     document.getElementById('skin-scope').textContent = opt?.dataset.scope ?? '';
   };
-  await watchSkin(skin => { select.value = skin; show(); });
+  await watchSkin(skin => { select.value = skin; show(); document.getElementById('bg-row').hidden = skin !== 'cards'; });
   select.addEventListener('change', () => { show(); setSkin(select.value); });
+}
+
+// Background colour of the Cards pages: a hex, or no key at all for the usual blue. worklist.css tones it down.
+async function initBackground() {
+  const KEY = '__blm_cards_bg', picks = [...document.querySelectorAll('input[name="bg"]')], own = document.getElementById('bg-own');
+  const show = (v = '') => {
+    for (const p of picks) p.checked = p.value === v;
+    const mine = !picks.some(p => p.checked);
+    own.classList.toggle('on', mine);
+    if (mine) { own.value = v; own.style.setProperty('--c', v); }
+  };
+  const save = v => v ? chrome.storage.local.set({ [KEY]: v }) : chrome.storage.local.remove(KEY);
+  show((await chrome.storage.local.get(KEY))[KEY]);
+  for (const p of picks) p.addEventListener('change', () => save(p.value));
+  own.addEventListener('change', () => save(own.value));
+  chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch[KEY]) show(ch[KEY].newValue); });
 }
 
 // iOS list tuning: checkbox sets of columns and toolbar buttons to hide. Defaults live
@@ -195,6 +211,7 @@ async function init() {
   }
 
   await initSkin();
+  await initBackground();
 
   const theme = window.blmTheme.get();
   for (const r of document.querySelectorAll('input[name="theme"]')) {

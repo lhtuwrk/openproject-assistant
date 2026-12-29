@@ -53,6 +53,17 @@
       align-items: center; padding: var(--space-md) var(--space-lg);
     }
     .feature + .feature { border-top: 1px solid var(--border); }
+    .feature[hidden] { display: none; }
+    .colours { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
+    .colours label { display: flex; }
+    .colours input { appearance: none; width: 26px; height: 26px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: var(--c); cursor: pointer; }
+    .colours input:hover { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--subtle); }
+    .colours input:is(:checked, .on) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
+    .colours input:focus-visible { outline: 2px solid var(--focus); outline-offset: 5px; }
+    #bg-own { background: conic-gradient(from 90deg, #e8703a, #dcb93a, #14a37f, #1b9fc6, #8a5be0, #dc4a7b, #e8703a); }
+    #bg-own.on { background: var(--c); }
+    #bg-own::-webkit-color-swatch-wrapper { padding: 0; }
+    #bg-own::-webkit-color-swatch { border: 0; border-radius: 50%; opacity: 0; }
     .feature .name { grid-area: name; min-width: 0; font-weight: 600; color: var(--text); }
     .feature label.name { cursor: pointer; }
     .feature .desc { grid-area: desc; color: var(--text2); font-size: var(--text-sm); max-width: 62ch; }
@@ -264,6 +275,8 @@
                 data-desc="Restyles OpenProject like Jira: a white top bar and light sidebar on every page; work-package lists with status lozenges and type and priority icons; the work-package page with Details in a right-hand sidebar and a Child work items section, where you can change a child's assignee and status; and the Backlogs page as Jira sprint containers. Status, assignee and accountable open one searchable picker everywhere. The only things it writes to OpenProject are what you pick there and a child's title edited in place.">Jira style</option>
               <option value="ui2" data-scope="Work packages"
                 data-desc="Experimental. A translucent, minimal look for work-package lists, the split view and the work-package page.">UI 2.0 (glass)</option>
+              <option value="cards" data-scope="Work packages · Backlogs · notifications · projects"
+                data-desc="Our own pages instead of a restyled OpenProject: work-package lists, stories, Backlogs, notifications and the project list as light, fast cards on the same links. Everything can be changed right there. The other pages (wiki, Gantt, boards…) wear the iOS style. Open tabs reload when you switch.">Cards (own pages)</option>
               <option value="ios" data-scope="Work packages"
                 data-desc="Experimental. The work-package page and split view as iOS grouped lists: a large title, status and type capsules, fields in rounded cards with the label left and the value right, empty fields behind a &quot;Show N empty fields&quot; link, the tabs as a segmented control and activity as cards.">iOS</option>
               <option value="none" data-scope="Nothing restyled"
@@ -271,6 +284,24 @@
             </select>
           </div>
           <div class="meta"><span class="scope" id="skin-scope"></span></div>
+        </li>
+        <li class="feature" id="bg-row" hidden>
+          <span class="name" id="bg-label">Background colour</span>
+          <p class="desc">The colour behind the cards, light or dark with the theme. Pick any colour with the last one; it is toned down so the text stays easy to read.</p>
+          <div class="control">
+            <div class="colours" role="radiogroup" aria-labelledby="bg-label">
+              <label title="Blue"><input type="radio" name="bg" value="" aria-label="Blue" style="--c:#2f5fe0" /></label>
+              <label title="Sky"><input type="radio" name="bg" value="#1b9fc6" aria-label="Sky" style="--c:#1b9fc6" /></label>
+              <label title="Mint"><input type="radio" name="bg" value="#14a37f" aria-label="Mint" style="--c:#14a37f" /></label>
+              <label title="Sand"><input type="radio" name="bg" value="#b98a3a" aria-label="Sand" style="--c:#b98a3a" /></label>
+              <label title="Peach"><input type="radio" name="bg" value="#e8703a" aria-label="Peach" style="--c:#e8703a" /></label>
+              <label title="Rose"><input type="radio" name="bg" value="#dc4a7b" aria-label="Rose" style="--c:#dc4a7b" /></label>
+              <label title="Lilac"><input type="radio" name="bg" value="#8a5be0" aria-label="Lilac" style="--c:#8a5be0" /></label>
+              <label title="Grey"><input type="radio" name="bg" value="#7b7f88" aria-label="Grey" style="--c:#7b7f88" /></label>
+              <input type="color" id="bg-own" aria-label="Your own colour" title="Your own colour" value="#2f5fe0" />
+            </div>
+          </div>
+          <div class="meta"><span class="scope">Cards style</span></div>
         </li>
         <li class="feature" data-key="__blm_ios_compact" data-default="false">
           <label class="name" for="f-ios-compact">Compact layout</label>

@@ -59,7 +59,7 @@
 
     // The panel asks to close (× or Escape). Only a message from the panel itself
     // counts: its frame's window and its extension origin, never the host page.
-    const panelOrigin = new URL(frame.src).origin;
+    const panelOrigin = `chrome-extension://${chrome.runtime.id}`;   // not frame.src's: with use_dynamic_url that is a one-time id
     const onMessage = e => {
       if (!frame.contentWindow || e.source !== frame.contentWindow || e.origin !== panelOrigin) return;
       if (e.data?.type !== 'blm-drawer-close') return;

@@ -386,3 +386,50 @@ UI 2.0, scoped under `html.blm-ios`, with light and dark from
   on the grey above the cards, translucent while sticky. Priority is a dot (red
   for urgent names, `--g-orange` for high, a ring for low); a lone "-" fades to
   `--g-text3`. Large title 28 px bold; filter counts are `--g-accent` capsules.
+
+## Cards (own work-package pages)
+A Style of its own (Settings → Appearance → Style, `__blm_native` on top of the iOS flag): not a
+skin but our own pages on OpenProject's links, `pages/worklist*`: work-package lists, stories (beside
+the list or on their own), Backlogs, notifications, the project list. Pages without an own version
+wear the iOS style. The user chose the look from three directions: iOS cards on a blue canvas, more
+colour and depth than the rest of this system. Geist comes from `tokens.css`; the page's colours,
+shadows and motion are named at the top of `worklist.css`, light then dark, and stay there.
+- The background colour is the reader's (Settings → Background colour, `__blm_cards_bg`). Only its hue and
+  part of its strength are used, at fixed lightness, for `--canvas`, `--glow`, `--soft` and `--soft2`.
+- Around the page: a bar on top (side menu, project, quick add, the pins in their colours, search or
+  a story number, all of OpenProject, notifications with their count, style, help, account) and the
+  side menu. Links to our own pages open in place, without a page load.
+- The side menu: the project's modules first, all in sight; then one search over every saved view
+  (Enter opens the first); then Sprints (the next one, the one running marked Now, the two before it,
+  with their dates; the rest behind "All sprints"), Favorites, Public, Private.
+- Two modes. The list alone, at most 1800 px wide and centred; and the list with the story as a sheet
+  on its right (48 % at first). The sheet's edge drags. The list gives way down to 520 px
+  (`--list-min`); a wider sheet lies over it, with a deeper shadow. F is full width and back.
+- The number, a double-click or O opens the story on its own, across the whole window. From 1280 px
+  of room it has three columns: text and subtasks, the fields, and the activity (or files, relations,
+  watchers), with the title and the four tiles sharing one row.
+- Nothing OpenProject showed is dropped: every column of the saved view in its order (the type as the
+  card's tinted tile), every field of the type's schema in OpenProject's own groups. Columns keep
+  their width; with less room the list scrolls sideways. Empty fields wait behind one button.
+- A row is 56 px: the name at 14.5 px, under it where the story belongs (the part of a title before
+  the last "|" or "–"; the full title is the tooltip), the subtask bar at its right.
+- Fields are iOS grouped lists: a small upper-case heading, a card, name left, value right, in a
+  narrow column beside the text from 700 px of room.
+- Everything is changed by clicking it: a value opens its list or small form in the menu, the title
+  and the description are edited where they stand. The description and comments have a format bar
+  and look while editing as they do when read. A change shows at once and offers Undo; if OpenProject
+  refuses, it goes back in red with the reason. Nothing typed is lost by leaving.
+- Status colours: grey to do, cobalt in progress, amber in test or review, green done, red rejected;
+  each has a glyph that fills up as the work goes on. The chosen story is white on cobalt.
+- Motion is iOS 26's Liquid Glass, at the user's request; here a small overshoot is wanted. Two springs
+  in `worklist.css`: `--spring` for things that travel (rows, list, sheet, side menu) and `--bounce`
+  for drops of glass (menus, the chosen tab, what was pressed). A menu grows out of the button that
+  opened it; the chosen tab and row flow to the next one, longer on the way; a pressed button swells
+  and lights up under the finger; the sheet spreads into the full story. Nothing moves while filtering.
+- Glass (`--lens`, `--blur`, `--rim`) is for what floats: menus, the toast, a group's name once it
+  sticks. Solid when the system asks for less transparency.
+- 60 frames a second is a requirement. Only transform and opacity move. A property that changes every
+  frame (`--w`) sits on the elements that use it and is registered as not inherited; rows out of sight
+  are skipped (`content-visibility`); shadows fade on a layer of their own; when a story opens,
+  everything is changed first and measured once.
+- Keys: J K, Enter, S, A, E, O, F, /, Esc. One row at a time is in the Tab order.

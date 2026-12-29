@@ -8,6 +8,7 @@
 // story planned or deferred is the game's own bookkeeping and writes nothing,
 // except that a deferred story can be moved to another version (see moveStory).
 
+import { safeHtml as sanitizeHtml } from '../shared/safe-html.js';
 import {
   fetchActiveProjects, fetchOpenVersions, fetchProjectWorkPackages, fetchWorkPackage,
   fetchAvailableAssignees, patchWorkPackage, createWorkPackage, fetchAllowedStatuses, fetchEditForm,
@@ -253,40 +254,7 @@ const PRIORITY_RANK = p => isImmediate({ priority: p }) ? 0 : /\bhigh\b/i.test(p
  * scripts, frames or handlers, links open in a new tab on the backlog, and
  * images wait for a cookie-carrying fetch (hydrateImages) instead of hot-linking.
  */
-/** A link resolved against the backlog, kept only for web and mail schemes. */
-function safeUrl(href) {
-  if (!href) return null;
-  try {
-    const u = new URL(href, `${BACKLOG_URL}/`);
-    return ['https:', 'http:', 'mailto:'].includes(u.protocol) ? u.href : null;
-  } catch { return null; }
-}
-
-function safeHtml(html) {
-  const doc = new DOMParser().parseFromString(`<div>${html ?? ''}</div>`, 'text/html');
-  const root = doc.body.firstElementChild;
-  root.querySelectorAll('script, style, iframe, frame, frameset, object, embed, form, input, button, select, textarea, link, meta, base, svg, math, noscript, noembed, noframes, template, title, xmp, plaintext')
-    .forEach(n => n.remove());
-  for (const el of root.querySelectorAll('*')) {
-    for (const a of [...el.attributes]) {
-      const n = a.name.toLowerCase();
-      if (n.startsWith('on') || n === 'srcset' || n === 'style' || n === 'id' || n === 'name') el.removeAttribute(a.name);
-    }
-    if (el.tagName === 'A' || el.tagName === 'AREA') {
-      const url = safeUrl(el.getAttribute('href'));
-      if (url) el.setAttribute('href', url); else el.removeAttribute('href');
-      el.setAttribute('target', '_blank');
-      el.setAttribute('rel', 'noopener noreferrer');
-    }
-    if (el.tagName === 'IMG') {
-      const src = el.getAttribute('src') ?? '';
-      el.removeAttribute('src');
-      if (src.startsWith('/') || src.startsWith(`${BACKLOG_URL}/`)) el.dataset.blob = src;
-      el.setAttribute('alt', el.getAttribute('alt') ?? '');
-    }
-  }
-  return root.innerHTML;
-}
+const safeHtml = html => sanitizeHtml(html, BACKLOG_URL);
 
 // ─── State ────────────────────────────────────────────────────────────────────
 

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Work packages · Backlog Monitor</title>
+  <base target="_top" />
+  <link rel="stylesheet" href="../shared/tokens.css" />
+  <link rel="stylesheet" href="worklist.css" />
+</head>
+<body>
+  <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+    <!-- Work package types -->
+    <symbol id="t-story" viewBox="0 0 20 20"><circle cx="10" cy="6.4" r="3.2" fill="currentColor" stroke="none"/><path d="M4 16.6c0-3.4 2.7-5.4 6-5.4s6 2 6 5.4z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="t-bug" viewBox="0 0 20 20"><rect x="6.4" y="7" width="7.2" height="9.6" rx="3.6" fill="currentColor" stroke="none"/><path d="M8.2 6 6.8 3.8M11.8 6l1.4-2.2M5.8 10.4H3.2M16.8 10.4h-2.6M6 14.2l-2 1.8M14 14.2l2 1.8"/></symbol>
+    <symbol id="t-task" viewBox="0 0 20 20"><path d="M4 6.6 5.4 8 8 5.2M4 13.4l1.4 1.4L8 12M11 6.8h5.4M11 13.6h5.4"/></symbol>
+    <symbol id="t-epic" viewBox="0 0 20 20"><path d="M10 3.4 17 7l-7 3.6L3 7z" fill="currentColor"/><path d="M3.4 11.4 10 14.8l6.6-3.4"/></symbol>
+    <symbol id="t-feature" viewBox="0 0 20 20"><path d="M10 2.8 12 8l5.2 2-5.2 2-2 5.2L8 12l-5.2-2L8 8z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="t-other" viewBox="0 0 20 20"><rect x="5.5" y="5.5" width="9" height="9" rx="2.4" fill="currentColor" stroke="none"/></symbol>
+    <!-- Statuses: how far a story has come -->
+    <symbol id="s-todo" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/></symbol>
+    <symbol id="s-progress" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.6a3.4 3.4 0 0 1 0 6.8z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="s-test" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M8 8V4.6A3.4 3.4 0 1 1 4.6 8z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="s-done" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor" stroke="none"/><path d="m5 8.3 2 2 4-4.3" style="stroke: var(--tick, #fff)"/></symbol>
+    <symbol id="s-stop" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor" stroke="none"/><path d="m5.7 5.7 4.6 4.6M10.3 5.7l-4.6 4.6" style="stroke: var(--tick, #fff)"/></symbol>
+    <symbol id="s-pause" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M6.4 6v4M9.6 6v4"/></symbol>
+    <!-- Priorities -->
+    <symbol id="p-urgent" viewBox="0 0 16 16"><rect x="1.5" y="1.5" width="13" height="13" rx="4" fill="currentColor" stroke="none"/><path d="M8 4.6v4M8 11.3v.1" style="stroke: var(--tick, #fff)"/></symbol>
+    <symbol id="p-high" viewBox="0 0 16 16"><path d="M3 13v-2.5M8 13V7M13 13V3" stroke-width="2.6"/></symbol>
+    <symbol id="p-normal" viewBox="0 0 16 16"><path d="M3 13v-2.5M8 13V7" stroke-width="2.6"/><path d="M13 13V3" stroke-width="2.6" opacity=".28"/></symbol>
+    <!-- Controls -->
+    <symbol id="i-chevron" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></symbol>
+    <symbol id="i-up" viewBox="0 0 16 16"><path d="M4 10l4-4 4 4"/></symbol>
+    <symbol id="i-close" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+    <symbol id="i-wide" viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.3 2.7 9 7M6.5 13.5h-4v-4M2.7 13.3 7 9"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></symbol>
+    <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></symbol>
+    <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 3v10M4.5 9.5 8 13l3.5-3.5"/></symbol>
+    <symbol id="i-rise" viewBox="0 0 16 16"><path d="M8 13V3M4.5 6.5 8 3l3.5 3.5"/></symbol>
+    <symbol id="i-file" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3"/></symbol>
+    <symbol id="i-left" viewBox="0 0 16 16"><path d="M10 4 6 8l4 4"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 16 16"><path d="M3 13l.7-3L10.6 3.1a1.2 1.2 0 0 1 1.7 0l.6.6a1.2 1.2 0 0 1 0 1.7L6 12.3z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></symbol>
+    <symbol id="m-burger" viewBox="0 0 16 16"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></symbol>
+    <symbol id="m-grid" viewBox="0 0 16 16"><path d="M3 3h2.4v2.4H3zM6.8 3h2.4v2.4H6.8zM10.6 3H13v2.4h-2.4zM3 6.8h2.4v2.4H3zM6.8 6.8h2.4v2.4H6.8zM10.6 6.8H13v2.4h-2.4zM3 10.6h2.4V13H3zM6.8 10.6h2.4V13H6.8zM10.6 10.6H13V13h-2.4z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="m-bell" viewBox="0 0 16 16"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.2H2.8zM6.6 14h2.8"/></symbol>
+    <symbol id="m-help" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M6.3 6.4a1.8 1.8 0 1 1 2.6 1.7c-.6.3-.9.6-.9 1.2M8 11.4v.1"/></symbol>
+    <symbol id="m-people" viewBox="0 0 16 16"><circle cx="8" cy="5.4" r="2.6"/><path d="M3 13.4c0-2.6 2.2-4.2 5-4.2s5 1.6 5 4.2"/></symbol>
+    <symbol id="m-pin" viewBox="0 0 16 16"><path d="M5.6 2.5h4.8l-.6 4.2 2.2 2.4H4l2.2-2.4zM8 9.1v4.4"/></symbol>
+    <symbol id="m-info" viewBox="0 0 16 16"><path d="M2.8 7.4 8 3l5.2 4.4M4.2 6.6V13h7.6V6.6"/></symbol>
+    <symbol id="m-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></symbol>
+    <symbol id="m-road" viewBox="0 0 16 16"><path d="M2.5 4.5h6M5.5 8h6M8.5 11.5h5" stroke-width="2.2"/></symbol>
+    <symbol id="m-list" viewBox="0 0 16 16"><path d="M6 4.2h7.5M6 8h7.5M6 11.8h7.5M2.7 4.2h.1M2.7 8h.1M2.7 11.8h.1" stroke-width="1.8"/></symbol>
+    <symbol id="m-stack" viewBox="0 0 16 16"><path d="M8 2.6 13.5 5.4 8 8.2 2.5 5.4zM2.5 8.2 8 11l5.5-2.8M2.5 10.9 8 13.7l5.5-2.8"/></symbol>
+    <symbol id="m-board" viewBox="0 0 16 16"><path d="M2.8 3h3v10h-3zM6.6 3h3v6.5h-3zM10.4 3h3v8h-3z"/></symbol>
+    <symbol id="m-cal" viewBox="0 0 16 16"><path d="M2.8 4h10.4v9.2H2.8zM2.8 6.8h10.4M5.4 2.4v2.4M10.6 2.4v2.4"/></symbol>
+    <symbol id="m-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.1"/><path d="M8 2.2v2M8 11.8v2M2.2 8h2M11.8 8h2M3.9 3.9l1.4 1.4M10.7 10.7l1.4 1.4M12.1 3.9l-1.4 1.4M5.3 10.7l-1.4 1.4"/></symbol>
+    <symbol id="m-style" viewBox="0 0 16 16"><path d="M8 2.2a5.8 5.8 0 1 0 0 11.6c1 0 1.4-.6 1.4-1.2 0-1-.9-1.1-.9-1.9 0-.6.5-1 1.2-1h1.4a2.7 2.7 0 0 0 2.7-2.7C13.8 4.200 11.300 2.200 8 2.200z"/><path d="M5 7.200v.1M7.200 4.900v.1M10.300 5.400v.1" stroke-width="2"/></symbol>
+    <symbol id="m-doc" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4zM6.2 8h3.6M6.2 10.6h3.6"/></symbol>
+    <!-- Format bar -->
+    <symbol id="f-bold" viewBox="0 0 16 16"><path d="M5 3h3.600a2.400 2.400 0 0 1 0 4.900H5zM5 7.900h4.200a2.500 2.500 0 0 1 0 5.100H5z" stroke-width="2"/></symbol>
+    <symbol id="f-italic" viewBox="0 0 16 16"><path d="M6.500 3h5M4.500 13h5M9.200 3 6.800 13"/></symbol>
+    <symbol id="f-strike" viewBox="0 0 16 16"><path d="M2.500 8h11M11 5.200C10.700 3.800 9.600 3 8 3 6.200 3 5 3.900 5 5.300M5 10.700c.2 1.500 1.400 2.300 3.100 2.300 1.800 0 3-.9 3-2.400"/></symbol>
+    <symbol id="f-code" viewBox="0 0 16 16"><path d="M5.500 4.500 2 8l3.500 3.500M10.500 4.500 14 8l-3.500 3.500"/></symbol>
+    <symbol id="f-ul" viewBox="0 0 16 16"><path d="M6 4h8M6 8h8M6 12h8"/><path d="M2.700 4h.1M2.700 8h.1M2.700 12h.1" stroke-width="2.400"/></symbol>
+    <symbol id="f-ol" viewBox="0 0 16 16"><path d="M7 4h7M7 8h7M7 12h7M2 3.200l1.200-.7v3M2 10.200c.3-.6 1.900-.7 1.900.4 0 .9-1.900 1.300-1.900 2.400h2"/></symbol>
+    <symbol id="f-task" viewBox="0 0 16 16"><rect x="2" y="2.500" width="4.500" height="4.500" rx="1.200"/><path d="M2.400 11.500l1.300 1.300 2.500-2.700M9 4.700h5M9 11.500h5"/></symbol>
+    <symbol id="f-link" viewBox="0 0 16 16"><path d="M7 9.200a2.800 2.800 0 0 0 4 0l2-2a2.800 2.800 0 0 0-4-4l-.8.8M9 6.800a2.800 2.800 0 0 0-4 0l-2 2a2.800 2.800 0 0 0 4 4l.8-.8"/></symbol>
+    <symbol id="f-image" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M2.500 11.500 6 8l2.500 2.500L10.500 8.500l3 3M10.500 6h.1"/></symbol>
+    <symbol id="f-table" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.500"/><path d="M2 6.500h12M2 9.700h12M6.500 6.500V13"/></symbol>
+    <symbol id="f-quote" viewBox="0 0 16 16"><path d="M3 3.500v9M6.500 5h7M6.500 8h7M6.500 11h4.500"/></symbol>
+    <symbol id="f-pre" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M5 6.500 6.800 8.200 5 9.900M8.500 10h2.700"/></symbol>
+    <symbol id="f-undo" viewBox="0 0 16 16"><path d="M5.500 3 2.500 6l3 3M3 6h6.500a3.500 3.500 0 0 1 0 7H6"/></symbol>
+    <symbol id="f-redo" viewBox="0 0 16 16"><path d="M10.500 3l3 3-3 3M13 6H6.500a3.500 3.500 0 0 0 0 7H10"/></symbol>
+    <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></symbol>
+  </svg>
+
+  <header class="top" aria-label="OpenProject">
+    <button type="button" class="round" id="burger" aria-label="Side menu" aria-controls="side" aria-expanded="true" title="Side menu"><svg class="ic" aria-hidden="true"><use href="#m-burger"/></svg></button>
+    <button type="button" class="proj" id="switch" aria-haspopup="true" title="Go to another project"></button>
+    <button type="button" class="round add-new" id="add" aria-haspopup="true" aria-label="Create" title="Create" hidden><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
+    <nav class="pins" id="pins" aria-label="Pins"></nav>
+    <form id="gosearch" role="search"><label class="field"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input type="search" name="q" placeholder="Search or number" aria-label="Search OpenProject, or a story number to open it"></label></form>
+    <button type="button" class="round" id="apps" aria-haspopup="true" aria-label="All of OpenProject" title="All of OpenProject"><svg class="ic" aria-hidden="true"><use href="#m-grid"/></svg></button>
+    <a class="round" id="bell" href="/notifications" aria-label="Notifications" title="Notifications"><svg class="ic" aria-hidden="true"><use href="#m-bell"/></svg><span class="badge" id="unread" hidden></span></a>
+    <button type="button" class="round" data-act="settings" aria-label="Style and settings" title="Style and settings"><svg class="ic" aria-hidden="true"><use href="#m-style"/></svg></button>
+    <button type="button" class="round" id="help" aria-haspopup="true" aria-label="Help" title="Help"><svg class="ic" aria-hidden="true"><use href="#m-help"/></svg></button>
+    <button type="button" class="round" id="account" aria-haspopup="true" aria-label="Your account" title="Your account"></button>
+  </header>
+  <nav class="sidenav" id="side" aria-label="Project"><div id="sidelist"></div></nav>
+  <div class="scrim" id="scrim"></div>
+
+  <header class="bar" id="bar">
+    <div class="lead">
+      <h1 id="title">Work packages</h1>
+    </div>
+    <div class="flow" id="flow" hidden></div>
+    <div class="tools">
+      <label class="field"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="filter" placeholder="Filter: anna + bug" aria-label="Filter the loaded rows. A plus sign requires every word" aria-keyshortcuts="/"></label>
+      <button type="button" class="btn" id="readall" data-act="readall" hidden>Mark all as read</button>
+      <button type="button" class="btn" id="burndown" data-act="burndown" hidden>Burndown</button>
+      <button type="button" class="btn icon" data-act="refresh" aria-label="Refresh" title="Refresh"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+      <a class="btn primary" id="create" hidden>Create</a>
+    </div>
+  </header>
+
+  <div class="split" id="split">
+    <main class="list" id="list" tabindex="-1" aria-label="Work packages"></main>
+    <aside class="panel" id="panel" aria-label="Story" hidden>
+      <div class="grip" id="grip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Story width" aria-valuemin="26" aria-valuemax="100" title="Drag to resize. Double-click for the full width"></div>
+      <div class="ptop" id="ptop">
+        <button type="button" class="btn" id="back" data-act="back"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg><span id="backto">Back</span></button>
+        <span class="pid" id="pid"></span>
+        <span class="ptitle" id="ptitle" aria-hidden="true"></span>
+        <button type="button" class="btn icon" data-act="prev" aria-label="Previous story" title="Previous story (K)"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button>
+        <button type="button" class="btn icon" data-act="next" aria-label="Next story" title="Next story (J)"><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+        <button type="button" class="btn icon" id="wide" data-act="wide" aria-label="Full width" aria-pressed="false" title="Full width (F)"><svg class="ic" aria-hidden="true"><use href="#i-wide"/></svg></button>
+        <a class="btn" id="pfull" data-act="full" title="Full story (O, or double-click its row)">Full story</a>
+        <button type="button" class="btn icon" data-act="close" aria-label="Close story" title="Close (Esc)"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="pscroll" id="pscroll">
+        <div class="pbody" id="pbody">
+          <p class="where" id="where"></p>
+          <div class="ptitlebox" id="ptitlebox"><h2 id="psubject"></h2><button type="button" class="btn icon" id="retitle" data-act="retitle" aria-label="Edit title" title="Edit title (E)"><svg class="ic" aria-hidden="true"><use href="#i-pen"/></svg></button></div>
+          <p class="made" id="made"></p>
+          <div class="tiles" id="acts"></div>
+          <div class="tabs" id="tabs" role="tablist" aria-label="Story"></div>
+          <div class="overview" id="overview" role="tabpanel" aria-label="Overview">
+            <div class="side" id="fields"></div>
+            <div class="main">
+              <section id="desc"></section>
+              <section id="kids"></section>
+              <div id="addkid"></div>
+            </div>
+          </div>
+          <div class="pane" id="pane" role="tabpanel" hidden><div id="composer"></div><div id="panelist"></div></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="quote" id="quote" hidden></footer>
+
+  <div class="menu" id="menu" popover></div>
+  <dialog class="zoom" id="zoom" aria-label="Picture"><img alt=""></dialog>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="../content/quotes.js"></script>
+  <script type="module" src="worklist.js"></script>
+</body>
+</html>

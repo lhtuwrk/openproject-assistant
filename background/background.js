@@ -35,7 +35,7 @@ import {
 import { sprintInfo, sprintIndexForDate } from '../shared/sprint.js';
 import { setupReminder } from './reminder.js';
 import { getHost, HOST_KEY, SETUP_URL } from '../shared/config.js';
-import { SKIN_KEYS, currentSkin } from '../shared/skins.js';
+import { SKINS, SKIN_KEYS, CARDS_KEY, pageSkin } from '../shared/skins.js';
 import { bridgeHealth } from '../shared/claude-bridge.js';
 
 'use strict';
@@ -897,23 +897,29 @@ let lastSkin = null;   // the skin the registered scripts are for
 let registering = Promise.resolve();   // calls overlap (startup, permission and storage events); run one at a time
 const registerHostScripts = () => (registering = registering.then(doRegisterHostScripts, doRegisterHostScripts));
 
+const SCRIPT_DEFAULTS = { js: [], css: [], world: 'ISOLATED' };
+const sameScript = (a, b) => ['matches', 'js', 'css', 'runAt', 'world'].every(k => JSON.stringify(a[k] ?? SCRIPT_DEFAULTS[k]) === JSON.stringify(b[k] ?? SCRIPT_DEFAULTS[k]));
+
 async function doRegisterHostScripts() {
-  const old = await chrome.scripting.getRegisteredContentScripts();
-  const ids = old.map(s => s.id).filter(id => id.startsWith(HOST_SCRIPT_PREFIX));
-  if (ids.length) await chrome.scripting.unregisterContentScripts({ ids });
+  const old = (await chrome.scripting.getRegisteredContentScripts()).filter(s => s.id.startsWith(HOST_SCRIPT_PREFIX));
+  const drop = async () => { if (old.length) await chrome.scripting.unregisterContentScripts({ ids: old.map(s => s.id) }); };
 
   await chrome.contextMenus.removeAll();
   const host = await getHost();
-  if (!host) return;
+  if (!host) return drop();
   const all = `${host}/*`;
-  if (!(await chrome.permissions.contains({ origins: [all] }))) return;
+  if (!(await chrome.permissions.contains({ origins: [all] }))) return drop();
   for (const [id, title, contexts] of [[PIN_LINK_MENU, 'Pin this link', ['link']], [PIN_PAGE_MENU, 'Pin this page', ['page']]]) {
     chrome.contextMenus.create({ id, title, contexts, documentUrlPatterns: [all] });
   }
-  const skin = currentSkin(await chrome.storage.local.get(SKIN_KEYS));
+  const flags = await chrome.storage.local.get([...SKIN_KEYS, CARDS_KEY]);
+  const skin = pageSkin(flags);
   lastSkin = skin;
 
-  await chrome.scripting.registerContentScripts([
+  const want = [
+    // First: on a work-package list it replaces OpenProject's page before anything else looks at it.
+    ...(flags[CARDS_KEY] === true && skin === 'ios' ? [{ id: `${HOST_SCRIPT_PREFIX}native`, matches: [all],
+      js: ['content/native-boot.js'], runAt: 'document_start' }] : []),
     { id: `${HOST_SCRIPT_PREFIX}content`, matches: [`${host}/projects/*/work_packages*`],
       js: ['content/content.js'], runAt: 'document_idle' },
     { id: `${HOST_SCRIPT_PREFIX}bulk`, matches: [`${host}/projects/*/work_packages*`],
@@ -934,7 +940,12 @@ async function doRegisterHostScripts() {
       js: ['content/progress-hook-relay.js'], runAt: 'document_start' },
     { id: `${HOST_SCRIPT_PREFIX}hook`, matches: [all],
       js: ['content/progress-hook.js'], runAt: 'document_start', world: 'MAIN' },
-  ]);
+  ];
+  // Registrations outlive the browser session: with nothing to change, leave them. A tab restored
+  // while they are being replaced would load without them.
+  if (old.length === want.length && want.every(w => old.some(o => o.id === w.id && sameScript(o, w)))) return;
+  await drop();
+  await chrome.scripting.registerContentScripts(want);
   console.log('[BacklogMonitor] Content scripts registered for', host, '· skin', skin);
 }
 
@@ -1002,15 +1013,24 @@ async function injectSkin(skin) {
   }
 }
 
+async function reloadCardPages() {
+  const host = await getHost();
+  if (!host) return;
+  const url = ['/work_packages*', '/projects/*/work_packages*', '/projects/*/backlogs*', '/notifications*', '/projects'].map(p => host + p);
+  for (const tab of await chrome.tabs.query({ url }).catch(() => [])) chrome.tabs.reload(tab.id).catch(() => {});
+}
+
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
   if (HOST_KEY in changes) registerHostScripts();
+  // Our own pages come and go with a page load, so the open ones are loaded again.
+  if (CARDS_KEY in changes && !changes[CARDS_KEY].newValue !== !changes[CARDS_KEY].oldValue) registerHostScripts().then(reloadCardPages);
   // Jira style, UI 2.0 and the iOS skin are mutually exclusive: the one just turned on wins.
   const on = SKIN_KEYS.find(k => changes[k]?.newValue === true);
-  if (on) chrome.storage.local.set(Object.fromEntries(SKIN_KEYS.filter(k => k !== on).map(k => [k, false])));
+  if (on) chrome.storage.local.set({ ...Object.fromEntries(SKIN_KEYS.filter(k => k !== on).map(k => [k, false])), ...(on === SKINS.ios ? {} : { [CARDS_KEY]: false }) });
   if (SKIN_KEYS.some(k => k in changes)) {
     chrome.storage.local.get(SKIN_KEYS).then((s) => {
-      const skin = currentSkin(s);
+      const skin = pageSkin(s);
       if (skin === lastSkin) return;
       lastSkin = skin;
       registerHostScripts();

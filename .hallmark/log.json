@@ -1,5 +1,22 @@
 [
   {
+    "date": "2026-12-29",
+    "scope": "page",
+    "macrostructure": "Workbench (app, per design.md)",
+    "theme": "custom \"Cards\" (chosen by the user from three directions)",
+    "theme_axes": "light / geometric-sans / cool",
+    "enrichment": "none",
+    "brief": "Own work-package list, second redesign: card rows with split titles, status dials, list-only and list-plus-sheet modes, resizable sheet that overlaps the list"
+  },
+  {
+    "date": "2026-12-28",
+    "scope": "page",
+    "macrostructure": "Workbench (app, per design.md)",
+    "theme": "preserved palette (design.md, iOS tokens)",
+    "enrichment": "none",
+    "brief": "Own work-package list redesign: sprint bar, inset groups with sticky headings, columns that fit, story panel with collapsing title, gliding rows and selection, undo, keyboard"
+  },
+  {
     "date": "2026-11-17",
     "scope": "injected skin",
     "macrostructure": "Workbench (app, per design.md)",
