@@ -432,4 +432,6 @@ shadows and motion are named at the top of `worklist.css`, light then dark, and 
   frame (`--w`) sits on the elements that use it and is registered as not inherited; rows out of sight
   are skipped (`content-visibility`); shadows fade on a layer of their own; when a story opens,
   everything is changed first and measured once.
-- Keys: J K, Enter, S, A, E, O, F, /, Esc. One row at a time is in the Tab order.
+- Spent time is logged, not written: Log time in the sheet's bar, T, or a click on the field opens one
+  small form (subtask, hours, day, activity, comment) with Undo.
+- Keys: J K, Enter, S, A, T, E, O, F, /, Esc. One row at a time is in the Tab order.

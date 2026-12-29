@@ -18,10 +18,10 @@
 import {
   fetchWorkPackage, fetchSubtasksOf, fetchSchema, fetchWorkPackageActivities, fetchRelations, fetchAttachments, fetchWatchers, fetchEditForm,
   fetchAvailableAssignees, fetchUserAvatar, fetchUserName, fetchBacklogBlob, fetchActiveProjects, fetchTaskTypeHref, patchWorkPackage, createWorkPackage,
-  postComment, uploadAttachment, markNotificationsRead, idFromHref, parseIsoHours,
+  postComment, uploadAttachment, markNotificationsRead, idFromHref, parseIsoHours, fetchTimeEntryForm, createTimeEntry, deleteTimeEntry,
 } from '../shared/api.js';
 import { requireHost } from '../shared/config.js';
-import { cachedMe, initials, avatarHue } from '../shared/me.js';
+import { cachedMe, initials, avatarHue, todayStr } from '../shared/me.js';
 import { safeHtml } from '../shared/safe-html.js';
 import { openEditor, prepare } from './worklist-editor.js';
 import { createNav } from './worklist-nav.js';
@@ -360,8 +360,11 @@ const CELL = {
   read: wp => `<button type="button" class="btn icon tick" data-act="read" data-wp="${wp.id}" tabindex="-1" aria-label="Mark #${wp.id} as read" title="Mark as read">${icon('i-check')}</button>`,
 };
 const WHOLE = new Set(['type', 'id', 'subject', 'status', 'assignee', 'reason', 'noticed', 'read', 'project']);   // drawn as they are; other cells open an editor
+/** Spent time isn't written but logged: pressing it opens the form for that. */
+const logButton = (wp, html, inList) => `<button type="button" class="edit val" data-log="${wp.id}" data-k="log"${inList ? ' tabindex="-1"' : ''} aria-haspopup="true" aria-label="Spent time: ${esc(textOf(wp, 'spentTime') || 'none')}. Log time" title="Log time">${html || '<span class="add">Log</span>'}</button>`;
 function cellHtml(wp, c) {
   const html = CELL[c.id]?.(wp) ?? esc(textOf(wp, c.id));
+  if (c.id === 'spentTime') return logButton(wp, html, true);
   return WHOLE.has(c.id) || !canEdit(wp, c.id) ? html : editable(wp, c.id, html || '<span class="add">Add</span>', true, 'edit val');
 }
 const RIGHT = /^(storyPoints|percentageDone)$|Time$|Costs$/;
@@ -500,7 +503,7 @@ function render() {
   if (!table) {
     list.innerHTML = '<div class="table" role="table" aria-label="Work packages"><div class="colhead" role="row"></div><div class="sel" aria-hidden="true"></div><div class="groups"></div></div><div class="empty" id="nomatch" hidden></div><div class="more" id="more" hidden></div><p class="keys" id="keys" aria-label="Keyboard shortcuts"></p>';
     table = list.firstElementChild;
-    put($('keys'), [['J', 'K', 'next, previous'], ['Enter', 'open'], ['S', 'status'], ['A', 'assignee'], ['O', 'full story'], ['F', 'full width'], ['/', 'filter'], ['Esc', 'close']].map(k => `<span>${k.slice(0, -1).map(x => `<kbd>${x}</kbd>`).join(' ')} ${k.at(-1)}</span>`).join(''));
+    put($('keys'), [['J', 'K', 'next, previous'], ['Enter', 'open'], ['S', 'status'], ['A', 'assignee'], ['T', 'log time'], ['O', 'full story'], ['F', 'full width'], ['/', 'filter'], ['Esc', 'close']].map(k => `<span>${k.slice(0, -1).map(x => `<kbd>${x}</kbd>`).join(' ')} ${k.at(-1)}</span>`).join(''));
   }
   put(table.querySelector('.colhead'), cells.map(c => `<div class="cell c-${esc(c.id)}${RIGHT.test(c.id) ? ' right' : ''}" role="columnheader" title="${esc(c.title)}"${view.sorted?.[c.id] ? ` aria-sort="${view.sorted[c.id] === 'asc' ? 'ascending' : 'descending'}"` : ''}><span>${esc(c.title)}</span>${view.sorted?.[c.id] ? icon(view.sorted[c.id] === 'asc' ? 'i-rise' : 'i-down') : ''}</div>`).join(''));
 
@@ -605,6 +608,7 @@ function fieldHtml(wp, key) {
 
 /** A field's value with its way to change it. A link stays a link, with a pen beside it. */
 function fieldLine(wp, key, html) {
+  if (key === 'spentTime') return logButton(wp, html);
   if (!canEdit(wp, key)) return html || NONE;
   return html.startsWith('<a ') ? `<span class="lnk">${html}${editable(wp, key, icon('i-pen'), false, 'edit pen')}</span>` : editable(wp, key, html || '<span class="add">Add</span>', false, 'edit val');
 }
@@ -627,6 +631,7 @@ function paintPanel() {
   const id = at.wp, wp = wps.get(id);
   put($('pid'), `<button type="button" data-act="copy" data-k="copy" title="Copy link">#${id}</button>`);
   $('pfull').href = `${HOST}${fullUrl(id)}`;
+  $('plog').disabled = !wp;
   const ids = view ? order() : [], i = ids.indexOf(id);
   $('ptop').querySelector('[data-act="prev"]').disabled = i < 1;
   $('ptop').querySelector('[data-act="next"]').disabled = i < 0 || i === ids.length - 1;
@@ -1062,6 +1067,68 @@ function typeIn(anchor, id, key, type) {
   };
 }
 
+const logForms = new Map();   // project -> Promise<what a time entry there may use>
+/** Hours on a story, or on one of its subtasks: a small form where it was asked for. */
+function openLog(anchor, id) {
+  const menu = $('menu'), wp = wps.get(id), project = idFromHref(wp?._links.project?.href), ask = {};
+  if (!wp) return;
+  if (!logForms.has(project)) logForms.set(project, fetchTimeEntryForm(id, todayStr()));
+  const ready = logForms.get(project);
+  ready.catch(() => logForms.delete(project));
+  const kids = (kidsOf.get(id) ?? []).map(k => wps.get(k)).filter(Boolean);
+  menu.ask = ask;
+  menu.innerHTML = `<form class="ask" novalidate>
+    ${kids.length ? `<label class="typed"><span>On</span><select name="on"><option value="${id}">#${id} This story</option>${kids.map(k => `<option value="${k.id}">#${k.id} ${esc(k.subject)}</option>`).join('')}</select></label>` : ''}
+    <label class="typed"><span>Hours (1.5, 1h30, 90m)</span><input name="hours" type="text" inputmode="decimal" autocomplete="off" required></label>
+    <div class="quick" role="group" aria-label="Common hours">${[.5, 1, 2, 4, 8].map(h => `<button type="button" data-h="${h}">${h} h</button>`).join('')}</div>
+    <label class="typed"><span>Day</span><input name="day" type="date" value="${todayStr()}" required></label>
+    <label class="typed" hidden><span>Activity</span><select name="activity"></select></label>
+    <label class="typed"><span>Comment (optional)</span><input name="comment" type="text" maxlength="255" autocomplete="off"></label>
+    <p class="bad" role="alert"></p><div class="ends"><button type="button" class="btn" data-no>Cancel</button><button class="btn primary">Log time</button></div></form>`;
+  const place = showMenu(anchor), form = menu.querySelector('form'), el = form.elements, go = form.querySelector('.primary');
+  const bad = (t, field) => { form.querySelector('.bad').textContent = t; field?.focus(); };
+  el.hours.focus();
+  ready.then(({ activities, defaultHref }) => {
+    if (menu.ask !== ask || activities.length < 2) return;
+    el.activity.innerHTML = activities.map(a => `<option value="${esc(a.href)}"${a.href === defaultHref ? ' selected' : ''}>${esc(a.name)}</option>`).join('');
+    el.activity.closest('label').hidden = false;
+    place();
+  }, () => {});   // said when it is sent
+  form.querySelector('.quick').onclick = e => { const b = e.target.closest('[data-h]'); if (b) { el.hours.value = b.dataset.h; el.hours.focus(); } };
+  form.querySelector('[data-no]').onclick = () => menu.hidePopover();
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (go.disabled) return;
+    const hours = readHours(el.hours.value), on = el.on?.value ?? id, spentOn = el.day.value, comment = el.comment.value.trim();
+    if (!hours || hours > 24) { bad(hours > 24 ? 'A day has 24 hours.' : 'Write hours like 1.5, 1h30 or 90m.', el.hours); return; }
+    if (!spentOn) { bad('Choose a day.', el.day); return; }
+    go.disabled = true; go.textContent = 'Logging…'; bad('');
+    try {
+      const { linkKey, activities, defaultHref } = await (logForms.get(project) ?? fetchTimeEntryForm(id, spentOn));
+      const entry = await createTimeEntry({ wpId: on, spentOn, hours, linkKey, comment, activityHref: el.activity.value || defaultHref || activities[0]?.href });
+      if (menu.ask === ask && menu.matches(':popover-open')) menu.hidePopover();
+      toast(`Logged ${Math.round(hours * 100) / 100} h on #${on}${spentOn === todayStr() ? '' : `, ${DAY.format(new Date(`${spentOn}T12:00:00`))}`}`, { label: 'Undo', run: () => deleteTimeEntry(entry.id).then(() => { toast(`Time on #${on} taken back`); return spent(on); }, x => toast(`Couldn't undo: ${x.message}`)) });
+      spent(on);
+    } catch (x) {
+      if (menu.ask !== ask || !menu.matches(':popover-open')) { toast(`No time logged on #${on}: ${x.message}`); return; }
+      go.disabled = false; go.textContent = 'Log time'; bad(x.message);
+    }
+  };
+}
+
+/** Reads the hours again after some were logged: the story's, and its parent's, which counts them too. */
+async function spent(id) {
+  const parent = idFromHref(wps.get(id)?._links.parent?.href);
+  await Promise.all([id, parent].filter(x => wps.has(x)).map(async x => {
+    const now = await fetchWorkPackage(x).catch(() => null);
+    if (!now) return;
+    for (const k of ['spentTime', 'laborCosts', 'overallCosts']) wps.get(x)[k] = now[k];
+    repaint(x);
+    flash(x, 'arrived');
+    if (at.wp === x) put($('fields'), fieldsHtml(wps.get(x)));
+  }));
+}
+
 $('menu').addEventListener('keydown', e => {
   if (e.target.closest('.ask')) return;   // a form keeps its own keys
   const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], typing = e.target.matches('input');
@@ -1365,6 +1432,7 @@ const ACT = {
   burndown: () => tell({ type: 'burndown', params: new URLSearchParams({ embedded: '1', project: at.project, title: view?.name ?? '' }).toString() }),
   empty: () => { showEmpty = !showEmpty; put($('fields'), fieldsHtml(wps.get(at.wp))); },
   wide: toggleWide,
+  log: b => openLog(b, at.wp),
   copy: async b => {
     const id = at.wp;
     try { await navigator.clipboard.writeText(`${HOST}/work_packages/${id}`); } catch {
@@ -1389,8 +1457,9 @@ document.addEventListener('click', e => {
   }
   const a = t.closest('a[href]');
   if (a && !a.target && !a.closest('.row') && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && isOurs(new URL(a.href))) { e.preventDefault(); goTo(a.href); return; }
-  const edit = t.closest('[data-edit]');
+  const edit = t.closest('[data-edit]'), log = t.closest('[data-log]');
   if (edit) { openMenu(edit); return; }
+  if (log) { openLog(log, log.dataset.log); return; }
   // Text that can be changed is changed by clicking it; links, pictures and a selection keep their own meaning.
   if (!t.closest('a, button, img, .editor') && !String(getSelection())) {
     if (t.closest('#desc .rich.can')) { describe(e); return; }
@@ -1437,6 +1506,11 @@ document.addEventListener('keydown', e => {
   if (e.key === 'e' && at.wp) { e.preventDefault(); retitle(); return; }
   if (e.key === 'o') { const id = at.wp ?? t.closest('.row')?.dataset.id; if (id) { e.preventDefault(); if (at.full) leaveFull(); else openFull(id); } return; }
   if (e.key === 'f' && at.wp && !at.full) { e.preventDefault(); toggleWide(); return; }
+  if (e.key === 't') {
+    const row = t.closest('.row'), id = at.wp ?? row?.dataset.id;
+    if (id) { e.preventDefault(); openLog(at.wp ? $('plog') : row.querySelector('[data-log]') ?? row.querySelector('.c-id') ?? row, id); }
+    return;
+  }
   const inPanel = t.closest('.panel');
   const d = { j: 1, k: -1, ...(inPanel ? {} : { ArrowDown: 1, ArrowUp: -1 }) }[e.key];   // in the panel the arrows scroll the text
   if (d) { e.preventDefault(); step(d); return; }
@@ -1549,7 +1623,11 @@ addEventListener('message', e => {
 const root = document.documentElement;
 const SETTINGS = {
   __blm_theme: v => { root.dataset.theme = v === 'light' ? 'light' : 'dark'; },
-  __blm_cards_bg: v => { const on = /^#[0-9a-f]{6}$/i.test(v ?? ''); root.toggleAttribute('data-bg', on); root.style.setProperty('--tint', on ? v : ''); },   // Settings → Background colour
+  __blm_cards_bg: v => {   // Settings → Background colour
+    const on = /^#[0-9a-f]{6}$/i.test(v ?? ''), rgb = on ? v.match(/[0-9a-f]{2}/gi).map(h => parseInt(h, 16)) : [];
+    if (on) root.dataset.bg = Math.max(...rgb) - Math.min(...rgb) < 24 ? 'grey' : 'colour'; else delete root.dataset.bg;
+    root.style.setProperty('--tint', on ? v : '');
+  },
   __blm_ios_compact: v => { root.classList.toggle('compact', v === true); fit(); },
   [ACTIVITY_KEY]: v => { if (v) shows = { ...shows, ...v }; if (at.wp) paintTabs(); },
   [ACTIVITY_ON]: v => { showsOn = v !== false; if (at.wp) paintTabs(); },
