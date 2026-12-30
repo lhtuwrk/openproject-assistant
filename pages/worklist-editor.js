@@ -44,14 +44,14 @@ const escStart = s => s.replace(/^(\s*)([#>+-])(?=\s|#|$)/, '$1\\$2').replace(/^
 
 /** An element as the html OpenProject had: our own additions gone, its styles and picture addresses back. */
 function rawHtml(el) {
-  const c = el.cloneNode(true);
+  const doc = document.implementation.createHTMLDocument(''), c = doc.importNode(el, true);   // a document that loads no pictures
   for (const e of [c, ...c.querySelectorAll('*')]) {
     if (e.dataset.blob) e.setAttribute('src', e.dataset.blob);
     const style = e.getAttribute(KEEP_STYLE);
     for (const a of ['data-blob', KEEP_STYLE, 'style', 'tabindex', 'role', 'aria-label', 'target', 'rel', 'contenteditable']) e.removeAttribute(a);
     if (style) e.setAttribute('style', style);
   }
-  const box = document.createElement('div');
+  const box = doc.createElement('div');
   box.append(c);
   for (const a of box.querySelectorAll('a.user-mention')) { const who = mentioned(a.getAttribute('href')); if (who) a.outerHTML = mentionTag(...who, a.textContent.trim()); }   // a link would notify nobody
   return box.innerHTML.replace(/\n\s*\n/g, '\n');   // an empty line would end the html
@@ -132,7 +132,9 @@ export const toMarkdown = root => blocks(root).trim().replace(/\u00a0(?=#\d)|(?<
 
 /** Words, pictures, links and ticks of a piece of rich text, for telling whether two of them say the same. */
 function gist(root) {
-  const text = root.textContent.replace(/[\s\u00a0\u200b]+/g, '');
+  const plain = root.cloneNode(true);
+  for (const a of plain.querySelectorAll('a.user-mention')) a.textContent = a.textContent.trim().replace(/^@/, '');   // OpenProject shows a mention without its "@"
+  const text = plain.textContent.replace(/[\s\u00a0\u200b]+/g, '');
   const pics = [...root.querySelectorAll('img')].map(i => (i.dataset.blob || i.getAttribute('src') || '').replace(/^https?:\/\/[^/]+/, ''));
   const count = s => root.querySelectorAll(s).length, full = s => [...root.querySelectorAll(s)].filter(e => e.textContent.trim()).length;
   return JSON.stringify([text, pics, count('table'), count('td, th'), count('li'), full('h1, h2, h3, h4, h5, h6'), count('pre'), count('blockquote'), [...root.querySelectorAll('[data-task]')].map(t => t.dataset.task).join(''), count('strong, b') > 0, count('em, i') > 0]);

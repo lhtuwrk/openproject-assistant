@@ -1,0 +1,179 @@
+/* base.css — layout of the fast pages (see boot.js). OpenProject keeps most of its styles in one sheet, which
+   the page loads as always; the few its app adds together with a component are missing here, and this is
+   what takes their place. Everything is under html.blm-fast, so the original pages don't see it.
+   :where() keeps these as weak as a component's own rules: jira-skin.js has to win over them. */
+
+:where(html.blm-fast) #wrapper { display: block !important; }
+
+/* List beside story */
+:where(html.blm-fast) .work-packages-partitioned-query-space--container[class] {
+  position: relative; display: grid; grid-template: auto auto minmax(200px, 1fr) / 1fr;
+  width: calc(100% + 10px); height: 100%; margin-left: -10px; padding-left: 10px; overflow: hidden;
+}
+:where(html.blm-fast) .work-packages-partitioned-page--content-container[class] { display: flex; overflow: auto; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+:where(html.blm-fast) .work-packages-partitioned-page--content-container[class]:hover { scrollbar-color: #ddd transparent; }
+:where(html.blm-fast) .work-packages-partitioned-page--content-left[class] { position: relative; flex: 1; }
+:where(html.blm-fast) .work-packages-partitioned-page--content-right[class] { position: relative; }
+:where(html.blm-fast) .-left-only .work-packages-partitioned-page--content-left[class] { overflow: auto; }
+:where(html.blm-fast) .-left-only .work-packages-partitioned-page--content-right[class] { display: none; }
+:where(html.blm-fast) op-wp-tabs { width: 100%; max-width: 100%; overflow: hidden; }
+
+/* The list's name: an input as wide as its text */
+:where(html.blm-fast) .title-container_editable[class] { margin-left: -7px; }
+:where(html.blm-fast) .editable-toolbar-title--container[class] { display: grid; align-items: center; grid-template-columns: auto auto 1fr; }
+:where(html.blm-fast) .editable-toolbar-title--input[class] { display: block; grid-area: 1 / 2; width: auto; min-width: 1em; }
+:where(html.blm-fast) .editable-toolbar-title--input[class][class] { padding-left: 5px; }
+:where(html.blm-fast) .editable-toolbar-title--input[class]:focus { border-color: #999; box-shadow: 0 0 0 1px #999; }
+:where(html.blm-fast) input-shim { margin: 0; padding: .375rem; border: 1px solid transparent; }
+:where(html.blm-fast) .editable-toolbar-title--input-shim[class] { visibility: hidden; white-space: pre; }
+:where(html.blm-fast) .editable-toolbar-title--input.-changed { font-style: italic; }
+:where(html.blm-fast) .editable-toolbar-title--save[class] { grid-area: 1 / 1; }
+
+/* Saved views in the side menu */
+:where(html.blm-fast) .op-sidemenu--item > .op-sidemenu[class] { display: flex; flex-direction: column; font-size: 14px; }
+:where(html.blm-fast) .op-sidemenu--title[class] { display: flex; margin-top: 12px; padding: 8px 12px; border: 0; background: transparent; color: var(--main-menu-fieldset-header-color); font-size: 12px; text-transform: uppercase; cursor: pointer; }
+:where(html.blm-fast) .op-sidemenu--title[class]:hover { background: var(--main-menu-bg-hover-background); color: var(--main-menu-hover-font-color); }
+:where(html.blm-fast) .op-sidemenu--items[class] { list-style: none; }
+:where(html.blm-fast) .op-sidemenu--items_collapsed[class] { display: none; }
+:where(html.blm-fast) .op-sidemenu--item-action[class] { display: flex; align-items: center; padding: 8px 12px 8px 32px; color: var(--main-menu-font-color); }
+:where(html.blm-fast) .op-sidemenu--item-action[class]:hover { background: var(--main-menu-bg-hover-background); color: var(--main-menu-hover-font-color); }
+:where(html.blm-fast) .op-sidemenu--item-title[class] { width: 100%; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 30px; }
+
+/* Top bar */
+:where(html.blm-fast) .op-ian-bell[class] { position: relative; }
+:where(html.blm-fast) .op-ian-bell--indicator[class] { position: absolute; top: 10px; right: 3px; display: inline-flex; justify-content: center; align-items: center; box-sizing: content-box; width: 16px; height: 16px; padding: 0 .15rem; border-radius: .5rem; background: darkred; color: #fff; font-size: .7rem; font-weight: 700; line-height: 16px; }
+:where(html.blm-fast) .op-header-project-select { max-width: 100%; }
+:where(html.blm-fast) .top-menu-search[class] { position: relative; display: flex; align-items: center; height: var(--header-height); margin: 0 15px; line-height: var(--header-height); }
+:where(html.blm-fast) .top-menu-search--button[class] { position: absolute; right: 2px; margin: 0; padding: 0; border: 0; background: transparent; font: inherit; font-size: var(--header-item-font-size); color: var(--header-item-font-color); }
+:where(html.blm-fast) .top-menu-search--input[class] { width: calc(160px + 3vw); font-size: .9rem; transition: width .2s ease-in-out; }
+:where(html.blm-fast) .top-menu-search--input[class].-expanded { width: calc(160px + 13vw); border-radius: 4px; background: white; }
+:where(html.blm-fast) .top-menu-search--input[class].-expanded :is(.ng-placeholder, .ng-clear-wrapper, input) { color: var(--header-search-field-font-color); }
+:where(html.blm-fast) .top-menu-search--input[class] .ng-clear-wrapper { top: 1px; right: 25px; color: var(--header-item-font-color); text-align: center; }
+:where(html.blm-fast) .top-menu-search--input[class] .ng-arrow-wrapper { display: none; }
+:where(html.blm-fast) .top-menu-search--input[class] .ng-input input { height: 30px; color: var(--header-item-font-color); cursor: text; }
+:where(html.blm-fast) .top-menu-search--input[class] .ng-placeholder { color: var(--header-item-font-color) !important; }
+:where(html.blm-fast) .top-menu-search--input[class] .ng-dropdown-panel-items.scroll-host { height: auto; max-height: 80vh; scrollbar-width: thin; }
+:where(html.blm-fast) .top-menu-search--input[class] .ng-option { padding: 5px 10px; border-bottom: 1px solid #eaeaea; background-color: unset; white-space: normal; }
+:where(html.blm-fast) .top-menu-search--input[class] .ng-option:last-child { border-bottom: 0; }
+:where(html.blm-fast) .top-menu-search--input[class] .ng-option:is(.ng-option-marked, .ng-option-selected) { color: var(--header-drop-down-item-font-hover-color); }
+:where(html.blm-fast) .global-search[class] { flex-grow: 1; }
+:where(html.blm-fast) .global-search--inpu[class]t[type=text] { line-height: 20px; }
+:where(html.blm-fast) .global-search--option[class], :where(html.blm-fast) .global-search--option[class]:hover { display: flex; min-height: 25px; padding: 5px; color: var(--body-font-color); line-height: 15px; text-decoration: none; word-break: break-word; }
+:where(html.blm-fast) .global-search--option-meta[class] { display: flex; flex-direction: column; flex-grow: 1; overflow: hidden; }
+:where(html.blm-fast) .global-search--search-term[class] { flex-grow: 1; }
+:where(html.blm-fast) .global-search--project-scope[class] { flex: 0 1 auto; padding: 0 4px; border: 1px solid var(--button--border-color); border-radius: 2px; background: var(--button--background-color); color: var(--body-font-color); font-size: 13px; }
+:where(html.blm-fast) .global-search--principal[class] { margin: 0 5px 0 -5px; }
+:where(html.blm-fast) .global-search--wp-content[class] { display: grid; grid-template-columns: 50% 1fr auto; padding: 5px 0; font-size: .8rem; }
+:where(html.blm-fast) .global-search--wp-project[class] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:where(html.blm-fast) .global-search--wp-status[class] { overflow: hidden; font-style: italic; }
+:where(html.blm-fast) .global-search--wp-subject[class] { display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; line-height: 1.5; }
+@media (max-width: 679px) {
+  :where(html.blm-fast) .top-menu-search[class] { margin: 0; }
+  :where(html.blm-fast) :is(.top-menu-search--input, .global-search) { display: none; }
+}
+
+/* A field that is a list to pick from */
+:where(html.blm-fast) .ng-select { position: relative; display: block; box-sizing: border-box; }
+:where(html.blm-fast) .ng-select :is(div, input, span) { box-sizing: border-box; }
+:where(html.blm-fast) .ng-select .ng-select-container { position: relative; display: flex; width: 100%; overflow: hidden; outline: 0; cursor: default; }
+:where(html.blm-fast) .ng-select.ng-select-opened .ng-select-container { z-index: 1001; }
+:where(html.blm-fast) .ng-select .ng-value-container { display: flex; flex: 1; }
+:where(html.blm-fast) .ng-select .ng-input > input[role] { box-sizing: content-box; width: 100%; border: 0; outline: 0; background: none transparent; box-shadow: none; cursor: default; }
+:where(html.blm-fast) .ng-select.ng-select-single .ng-value-container :is(.ng-value, .ng-placeholder) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:where(html.blm-fast) .ng-select.ng-select-single .ng-value-icon { display: none; }
+:where(html.blm-fast) .ng-select.ng-select-single .ng-input { position: absolute; left: 0; width: 100%; }
+:where(html.blm-fast) .ng-select .ng-clear-wrapper { position: relative; width: 17px; cursor: pointer; user-select: none; }
+:where(html.blm-fast) .ng-select .ng-clear { display: inline-block; font-size: 18px; line-height: 1; pointer-events: none; }
+:where(html.blm-fast) .ng-select.ng-select-filtered .ng-placeholder { display: none; }
+:where(html.blm-fast) .ng-select .ng-arrow-wrapper { position: relative; text-align: center; user-select: none; }
+:where(html.blm-fast) .ng-select .ng-arrow { position: relative; display: inline-block; width: 0; height: 0; pointer-events: none; }
+:where(html.blm-fast) .ng-dropdown-panel { position: absolute; box-sizing: border-box; width: 100%; z-index: 1050; }
+:where(html.blm-fast) .ng-dropdown-panel .ng-dropdown-panel-items { display: block; box-sizing: border-box; max-height: 240px; overflow-y: auto; }
+:where(html.blm-fast) .ng-dropdown-panel .ng-option { box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+
+/* Story */
+:where(html.blm-fast) .op-tab-row--link * { pointer-events: none; }
+:where(html.blm-fast) .op-wp-breadcrumb[class] { display: block; width: auto; height: initial; margin-top: 10px; overflow: hidden; }
+:where(html.blm-fast) .op-wp-breadcrumb[class] .op-breadcrumb { height: initial; margin: 0; padding: 0; }
+:where(html.blm-fast) .op-wp-breadcrumb[class] .op-breadcrumb li { float: left; max-width: 100%; margin: 0 5px 0 0; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; list-style-type: none; color: var(--breadcrumb-font-color); font-family: var(--body-font-family); font-size: var(--breadcrumb-font-size); font-weight: 400; line-height: 20px; }
+:where(html.blm-fast) .op-wp-breadcrumb[class] wp-breadcrumb-parent { white-space: initial; }
+@media (max-width: 1248px) { :where(html.blm-fast) .op-wp-breadcrumb[class] { margin-top: 0; } }
+:where(html.blm-fast) .op-back-button[class] { width: 75px; height: 34px; margin: 0 1rem 0 0; padding: 0; line-height: 32px; }
+:where(html.blm-fast) .op-wp-status-button--button[class] { display: flex; max-width: 100%; margin-bottom: 0; padding: 5px; overflow: hidden; border: 0; background-color: var(--status-selector-bg-color); color: #fff; text-overflow: ellipsis; }
+:where(html.blm-fast) .op-wp-status-button--text[class] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:where(html.blm-fast) .wp-attribute-group[class] { display: flex; flex-flow: row wrap; width: calc(100% + 3rem); margin: 0 -1.5rem; }
+:where(html.blm-fast) .wp-attribute-group--attribute[class] { flex: 0 0 calc(100% - 3rem); margin: 0 1.5rem; }
+@media screen and (min-width: 92rem), print { :where(html.blm-fast) .wp-attribute-group--attribute[class] { flex-basis: calc(50% - 3rem); min-width: 25rem; } }
+:where(html.blm-fast) .op-user-activity--user-line[class] { display: flex; align-items: center; margin-right: 50px; overflow: hidden; }
+:where(html.blm-fast) .op-user-activity--user-name[class] { display: block; margin-bottom: 3px; font-weight: 700; line-height: 16px; }
+:where(html.blm-fast) .op-user-activity--date[class] { display: block; color: #555; font-size: .8rem; }
+:where(html.blm-fast) .op-user-activity--avatar[class] { flex-shrink: 0; margin-right: .5rem; }
+
+:where(html.blm-fast) .op-wp-watcher--form[class] { display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Ours */
+.blm-fast-bad:not(:empty) { margin: 12px 0 0; color: var(--jx-error, #c9372c); }
+.blm-fast-upload { margin-top: 8px; font-size: 13px; }
+
+/* ─── Backlogs ─────────────────────────────────────────────────────────────────
+   What OpenProject's Backlogs component gives its page: the html is the server's, this layout is not in
+   its style sheet. Same selectors and values as there, since jira-skin.js is written on top of them. */
+:where(html.blm-fast) :is(#rb .meta, #rb #helpers, #rb .editors) { display: none; }
+:where(html.blm-fast) .backlog { font-size: 0.9rem; }
+:where(html.blm-fast) #rb #backlogs_container { width: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; }
+:where(html.blm-fast) #rb #owner_backlogs_container { min-width: 420px; order: 2; flex: 0 0 49%; width: 49%; }
+:where(html.blm-fast) #rb #sprint_backlogs_container { min-width: 420px; flex: 0 0 49%; width: 49%; min-height: 230px; }
+:where(html.blm-fast) #rb #backlogs_container .backlog { display: block; width: 100%; margin: 0 0 10px; border: 1px solid #e4e4e4; }
+
+:where(html.blm-fast) #rb #backlogs_container .backlog .header { position: relative; width: 100%; height: 30px; background-color: #eee; }
+:where(html.blm-fast) #rb .backlog .header .menu { position: absolute; top: 0; right: 0; width: 30px; height: 30px; overflow: visible; border-right: 1px solid #e4e4e4; cursor: pointer; }
+:where(html.blm-fast) #rb .backlog .header .menu .icon-context { position: absolute; top: 7px; left: 12px; }
+:where(html.blm-fast) #rb .backlog .header .menu .icon-context::before { padding: 0; }
+:where(html.blm-fast) #rb .backlog .header .menu .items { display: none; position: absolute; top: 30px; right: -2px; z-index: 1000; margin: 0; padding: 0; list-style: none; background-color: #eee; border: 1px solid #e4e4e4; }
+:where(html.blm-fast) #rb .backlog .header .menu .icon-context.open + .items { display: block; }
+:where(html.blm-fast) #rb .backlog .header .menu .item { display: block; width: 160px; height: 2rem; overflow: hidden; font-size: 0.9rem; text-align: left; white-space: nowrap; }
+:where(html.blm-fast) #rb .backlog .header .menu .item a { display: block; width: 100%; height: 100%; padding: 6px; }
+:where(html.blm-fast) #rb .backlog .header .menu .item:hover { background-color: #999; }
+:where(html.blm-fast) #rb .backlog .header .menu .item:hover a { color: #fff; text-decoration: none; }
+:where(html.blm-fast) #rb #backlogs_container .backlog .header .velocity { position: absolute; top: 0; right: 25px; width: 32px; height: 28px; padding: 0 3px 0 9px; line-height: 31px; text-align: right; }
+:where(html.blm-fast) #rb #backlogs_container .backlog .header .toggler { position: absolute; top: 0; left: 0; width: 23px; height: 30px; padding: 0; font-family: openproject-icon-font; line-height: 31px; cursor: pointer; }
+:where(html.blm-fast) #rb #backlogs_container .backlog .header .toggler::before { position: absolute; top: 10px; left: 6px; }
+:where(html.blm-fast) #rb #backlogs_container .backlog .header .toggler:hover { background-color: #d8d8d8; }
+
+:where(html.blm-fast) #rb #backlogs_container .backlog .sprint { display: block; width: auto; height: 29px; margin-left: 30px; margin-right: 50px; background-color: transparent; cursor: pointer; }
+:where(html.blm-fast) #rb #backlogs_container .backlog .sprint :is(.id, .status) { display: none; }
+:where(html.blm-fast) #rb #backlogs_container .backlog .sprint .name { margin-left: 0.5em; overflow: hidden; font-weight: 700; line-height: 2rem; white-space: nowrap; }
+:where(html.blm-fast) #rb #backlogs_container .backlog .sprint :is(.start_date, .effective_date) { float: right; width: 6.5em; height: 28px; margin-left: 0.5em; line-height: 2rem; }
+:where(html.blm-fast) #rb #backlogs_container .sprint.editing .editors { display: block; }
+:where(html.blm-fast) #rb #backlogs_container .sprint.editing > * { display: none; }
+:where(html.blm-fast) #rb #backlogs_container .sprint.editing + .velocity { display: none; }
+:where(html.blm-fast) #rb #backlogs_container .backlog .sprint.editing .editors { display: flex; flex-direction: row-reverse; align-items: center; }
+:where(html.blm-fast) #rb #backlogs_container .backlog .sprint.editing .editor { height: 30px; margin: 0; padding: 0; font-size: 0.9rem; line-height: 1.5rem; }
+:where(html.blm-fast) #rb #backlogs_container .backlog .sprint.editing .editor.name { flex-basis: 15em; }
+:where(html.blm-fast) #rb #backlogs_container .backlog .sprint.editing .editor:is(.start_date, .effective_date) { flex-basis: 12.5em; margin-left: 0.5em; }
+
+:where(html.blm-fast) #rb #backlogs_container .backlog .stories { z-index: 500; min-height: 2rem; margin: 0; padding: 0; overflow: hidden auto; list-style: none; }
+:where(html.blm-fast) #rb #backlogs_container .backlog .stories.closed { display: none; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story { display: block; position: relative; width: 100%; margin: 0; overflow: hidden; font-size: 0.9rem; cursor: move; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story.odd { background-color: #f6f7f8; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story.even { background-color: #fff; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story:hover { background-color: #fef8a8; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story.closed { text-decoration: line-through; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story.error.icon-bug { background: none; text-align: left; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story.error.icon-bug::before { position: absolute; color: red; pointer-events: none; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story .id { float: left; width: 4em; margin: 0 1em; padding: 5px 2px 4px; text-align: right; white-space: nowrap; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story .type_id .t { float: left; padding: 5px 2px 4px; text-align: right; white-space: nowrap; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story .subject { min-height: 1em; margin-left: 4em; padding: 5px 2px 4px; overflow: hidden; white-space: nowrap; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story .status_id { float: right; width: 68px; margin-left: 1em; padding: 5px 2px 4px; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story .story_points { float: right; width: 3.5rem; height: 2rem; min-height: 14px; padding: 5px 1rem 4px 2px; text-align: center; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story :is(.type_id .v, .id .v, .status_id .v) { display: none; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story :is(.version_id, .higher_item_id) { display: none; }
+
+:where(html.blm-fast) #rb #backlogs_container .stories .story.editing > * { display: none; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story.editing > .editors label { display: none; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story.editing .editors { display: block; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story.editing :is(select, input) { display: inline-block; float: none; margin: 5px 3px 4px 2px; font-size: 0.8rem; line-height: inherit; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story.editing .type_id.editor { width: 15%; max-width: 140px; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story.editing .subject.editor { width: 55%; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story.editing .status_id.editor { float: right; width: 15%; }
+:where(html.blm-fast) #rb #backlogs_container .stories .story.editing .story_points.editor { float: right; width: 10%; }

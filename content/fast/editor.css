@@ -1,0 +1,60 @@
+/* editor.css — pages/worklist-editor.js on the fast pages (see boot.js), in the look of the editor OpenProject has:
+   a bordered bar with grey icons over a bordered text. Loaded when something is written for the first time. */
+
+.blm-fast .editor { --e-line: var(--jx-border, #c4c4c4); margin: 0 0 8px; font-size: 14px; }
+.blm-fast .editor > .toolbar {
+  position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; box-sizing: border-box; min-height: 41px; height: auto; margin: 0; padding: 2px 5px;
+  border: 1px solid var(--e-line); border-radius: 0; background: var(--jx-surface, #fff);
+}
+.blm-fast .editor > .toolbar :is(button, select) {
+  display: grid; place-items: center; min-width: 32px; height: 32px; margin: 0; padding: 0 5px; border: 0; border-radius: 2px; background: none; box-shadow: none;
+  color: var(--jx-text, #333); font: inherit; cursor: pointer;
+}
+.blm-fast .editor > .toolbar select { width: 136px; padding: 0 8px; }
+.blm-fast .editor > .toolbar select option { background: var(--jx-surface, #fff); color: var(--jx-text, #333); }
+.blm-fast .editor > .toolbar :is(button, select):hover { background: var(--jx-btn-hover, #f0f0f0); }
+.blm-fast .editor > .toolbar button[aria-pressed="true"] { background: var(--jx-selected, #dedede); color: var(--jx-link-hover, #333); }
+.blm-fast .editor > .toolbar :is(button, select):disabled { opacity: .35; pointer-events: none; }
+.blm-fast .editor > .toolbar :is(button, select):focus-visible { outline: 2px solid var(--jx-focus, #388bff); outline-offset: -2px; }
+.blm-fast .editor > .toolbar .gap { width: 1px; align-self: stretch; margin: -2px 5px; background: var(--e-line); }
+.blm-fast .editor > .toolbar .md { margin-left: auto; padding: 0 10px; font-size: 13px; }
+.blm-fast .editor .ic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.blm-fast .editor :is(.page, .source) {
+  display: block; box-sizing: border-box; width: 100%; min-height: 120px; max-height: none; margin: 0; padding: 10px; overflow: auto;
+  border: 1px solid var(--e-line); border-top: 0; border-radius: 0; outline: 0; background: var(--jx-surface, #fff); color: var(--jx-text, #333); cursor: text;
+}
+.blm-fast .editor :is(.page, .source)[hidden] { display: none; }
+.blm-fast .editor :is(.page, .source):focus { border-color: var(--jx-focus, #388bff); box-shadow: inset 0 0 0 1px var(--jx-focus, #388bff); }
+.blm-fast .editor .source { min-height: 260px; font: 13px/1.6 ui-monospace, Consolas, monospace; resize: vertical; }
+.blm-fast .editor .page.blank { position: relative; }
+.blm-fast .editor .page.blank::before { content: attr(data-hint); position: absolute; left: 11px; top: 10px; color: var(--jx-text-subtlest, #707070); pointer-events: none; }
+.blm-fast .editor .page.blank p { margin: 0; }
+.blm-fast .editor .page :is(ul, ol) { margin: 0 0 1em; padding-left: 2em; list-style: revert; }
+.blm-fast .editor .page li:has(> [data-task]) { list-style: none; margin-left: -1.4em; }
+.blm-fast .editor .page [data-task] { display: inline-block; width: 13px; height: 13px; margin-right: 7px; border: 1px solid var(--jx-text-subtlest, #707070); border-radius: 2px; vertical-align: -2px; cursor: pointer; }
+.blm-fast .editor .page [data-task="x"] { border-color: var(--jx-primary, #0c66e4); background: var(--jx-primary, #0c66e4); box-shadow: inset 0 0 0 2px var(--jx-surface, #fff); }
+.blm-fast .editor .page :is(td, th) { min-width: 60px; padding: 5px; border: 1px solid var(--e-line); }
+.blm-fast .editor .page img { max-width: 100%; cursor: default; }
+.blm-fast .editor .page .user-mention { padding: 0 3px; border-radius: 3px; background: var(--jx-selected, #e9f2ff); }
+.blm-fast .editor .bad { margin: 0; padding: 8px 2px 0; color: var(--jx-error, #c9372c); }
+.blm-fast .editor .bad:empty { display: none; }
+.blm-fast .editor > .ends { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 0 0; }
+.blm-fast .editor > .ends .quiet { margin-right: auto; color: var(--jx-text-subtlest, #707070); font-size: 12px; }
+.blm-fast .editor .btn { height: 32px; margin: 0; padding: 0 12px; border: 0; border-radius: 3px; background: var(--jx-btn, #eee); color: var(--jx-text, #333); font: 500 14px/32px var(--jx-font, inherit); cursor: pointer; }
+.blm-fast .editor .btn:hover { background: var(--jx-btn-hover, #ddd); }
+.blm-fast .editor .btn.primary { background: var(--jx-primary, #0c66e4); color: var(--jx-on-primary, #fff); }
+.blm-fast .editor .btn.primary:hover { background: var(--jx-primary-hover, #0055cc); }
+.blm-fast .editor .btn:disabled { opacity: .5; cursor: default; }
+.blm-fast .editor .btn:focus-visible { outline: 2px solid var(--jx-focus, #388bff); outline-offset: 2px; }
+.blm-fast .editor .linkbox { display: flex; gap: 8px; margin: 0; padding: 8px; border: 1px solid var(--e-line); border-top: 0; background: var(--jx-surface-sunken, #f7f8f9); }
+.blm-fast .editor .linkbox input { flex: 1; min-width: 0; height: 32px; margin: 0; padding: 0 8px; border: 2px solid var(--e-line); border-radius: 3px; background: var(--jx-surface, #fff); color: inherit; font: inherit; }
+
+/* What "@" and "#" find */
+.blm-fast .mentions { position: fixed; inset: auto; width: 280px; margin: 0; padding: 4px 0; overflow: visible; border: 1px solid var(--e-line); border-radius: 6px; background: var(--jx-surface-raised, #fff); color: var(--jx-text, #333); box-shadow: var(--jx-shadow-raised, 0 8px 12px rgba(9, 30, 66, .15)); }
+.blm-fast .mentions.wide { width: min(440px, 100vw - 16px); }
+.blm-fast .mentions .opts { max-height: 320px; overflow: auto; }
+.blm-fast .mentions button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; margin: 0; padding: 5px 12px; border: 0; background: none; color: inherit; font: inherit; line-height: 1.35; text-align: left; cursor: pointer; }
+.blm-fast .mentions button:is(:hover, [aria-selected="true"]) { background: var(--jx-hover, #f0f0f0); }
+.blm-fast .mentions small { flex: none; color: var(--jx-text-subtle, #44546f); font-size: inherit; font-weight: 500; }
+.blm-fast .mentions .w { min-width: 0; }
+.blm-fast .mentions .who { gap: 8px; }

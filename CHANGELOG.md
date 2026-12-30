@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [1.6.3]
 
 ### Added
+- Jira style: work-package lists, stories and Backlogs look as before but open and respond far faster, because OpenProject's own app no longer runs on them. The filter, Gantt, view settings and other rarer tools open OpenProject's own page when you press them. Settings → Appearance → Fast pages turns it off.
 - New style "Cards" (Settings → Appearance → Style): our own fast pages for work-package lists, stories, Backlogs, notifications and the project list, on the usual links. Click a story to open it beside the list, drag its edge to any width, or open it on its own across the whole window. Every field, the title and the description are changed by clicking them, with a format bar for text and Undo; status choices open instantly because they are remembered. The side menu shows the sprints around today first, and pins, quote, activity filter and Burndown button come along. It moves like Liquid Glass in iOS 26: menus grow out of their button, the chosen tab and row flow to the next one, buttons swell and light up when pressed. Settings → Background colour gives its pages another colour: eight ready-made ones or any of your own. Log time sits on every story (the button, T, or a click on Spent time): hours, day, activity and comment, on the story or one of its subtasks, with Undo. Drop files anywhere on an open story to attach them, or a picture into the text you are writing; each file shows its progress, with Cancel and Try again. In a narrow list the title keeps its room: the other columns shrink to an icon or a picture, with the words in the tooltip. Resolving a story with open subtasks, or without its Fixed in version, asks first, as in the other styles. Type @ in a description or comment to mention someone, # and a number or part of a title to link a story.
 - Planning: Edit setup changes the grouping, order, minutes or breaks of a started quest, then Continue quest goes on where you were.
 - Work-package list: search loaded rows (`+` requires every keyword), filter any column from its heading box, and open a story by clicking its title, with a legend for the subtask bar colours.
@@ -77,6 +78,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Jira style: an editable cell shows a dotted underline on hover so it's clear which fields can be clicked to edit, empty fields stay quiet until the row is hovered, Story Points get a visual chip, long Summary text gets a tooltip with the full text, and the "Story Points" column heading is shortened to "Points".
 
 ### Fixed
+- Editing one of your own comments, in Planning and in the Cards style, saves again.
+- Cards style: texts that mention someone with "@" can be saved again.
 - Quick settings: × and Escape close the panel again.
 - Backlog tabs that Chrome restores at startup no longer load without the chosen style now and then.
 - Sprint names now follow OpenProject in months with three sprints: 18–31 December is 26.12.C (it showed as 27.01.A), so Burndown opens and tracks the right version, and Fixed in version suggests the right release for it and later sprints.

@@ -261,7 +261,9 @@ export function postComment(wpId, raw) {
 
 /** Changes the text of a comment (allowed when the activity has an `update` link); resolves to the saved activity. */
 export function updateComment(activityId, raw) {
-  return apiWrite('PATCH', `/api/v3/activities/${activityId}`, { comment: { raw } });
+  const path = `/api/v3/activities/${activityId}`;
+  // OpenProject 12 wants the bare text here, though it wants { raw } for a new comment.
+  return apiWrite('PATCH', path, { comment: raw }).catch(e => { if (!/comment/i.test(e.message)) throw e; return apiWrite('PATCH', path, { comment: { raw } }); });
 }
 
 // ─── Writes ──────────────────────────────────────────────────────────────────

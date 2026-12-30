@@ -52,7 +52,7 @@
       "use_dynamic_url": true
     },
     {
-      "resources": ["pages/viewer.html", "pages/assistant.html"],
+      "resources": ["pages/viewer.html", "pages/assistant.html", "content/fast/*", "pages/worklist-editor.js", "pages/worklist-mention.js", "shared/api.js", "shared/config.js"],
       "matches": ["http://*/*", "https://*/*"]
     }
   ],

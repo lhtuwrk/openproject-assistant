@@ -35,7 +35,7 @@ import {
 import { sprintInfo, sprintIndexForDate } from '../shared/sprint.js';
 import { setupReminder } from './reminder.js';
 import { getHost, HOST_KEY, SETUP_URL } from '../shared/config.js';
-import { SKINS, SKIN_KEYS, CARDS_KEY, pageSkin } from '../shared/skins.js';
+import { SKINS, SKIN_KEYS, CARDS_KEY, FAST_KEY, pageSkin } from '../shared/skins.js';
 import { bridgeHealth } from '../shared/claude-bridge.js';
 
 'use strict';
@@ -900,6 +900,7 @@ const registerHostScripts = () => (registering = registering.then(doRegisterHost
 const SCRIPT_DEFAULTS = { js: [], css: [], world: 'ISOLATED' };
 const sameScript = (a, b) => ['matches', 'js', 'css', 'runAt', 'world'].every(k => JSON.stringify(a[k] ?? SCRIPT_DEFAULTS[k]) === JSON.stringify(b[k] ?? SCRIPT_DEFAULTS[k]));
 
+/** @returns whether our own pages of the Jira style came or went: open tabs then need a new load. */
 async function doRegisterHostScripts() {
   const old = (await chrome.scripting.getRegisteredContentScripts()).filter(s => s.id.startsWith(HOST_SCRIPT_PREFIX));
   const drop = async () => { if (old.length) await chrome.scripting.unregisterContentScripts({ ids: old.map(s => s.id) }); };
@@ -912,7 +913,7 @@ async function doRegisterHostScripts() {
   for (const [id, title, contexts] of [[PIN_LINK_MENU, 'Pin this link', ['link']], [PIN_PAGE_MENU, 'Pin this page', ['page']]]) {
     chrome.contextMenus.create({ id, title, contexts, documentUrlPatterns: [all] });
   }
-  const flags = await chrome.storage.local.get([...SKIN_KEYS, CARDS_KEY]);
+  const flags = await chrome.storage.local.get([...SKIN_KEYS, CARDS_KEY, FAST_KEY]);
   const skin = pageSkin(flags);
   lastSkin = skin;
 
@@ -920,6 +921,8 @@ async function doRegisterHostScripts() {
     // First: on a work-package list it replaces OpenProject's page before anything else looks at it.
     ...(flags[CARDS_KEY] === true && skin === 'ios' ? [{ id: `${HOST_SCRIPT_PREFIX}native`, matches: [all],
       js: ['content/native-boot.js'], runAt: 'document_start' }] : []),
+    ...(skin === 'jira' && flags[FAST_KEY] !== false ? [{ id: `${HOST_SCRIPT_PREFIX}fast`, matches: [all],
+      js: ['content/fast/boot.js'], css: ['content/fast/base.css'], runAt: 'document_start' }] : []),
     { id: `${HOST_SCRIPT_PREFIX}content`, matches: [`${host}/projects/*/work_packages*`],
       js: ['content/content.js'], runAt: 'document_idle' },
     { id: `${HOST_SCRIPT_PREFIX}bulk`, matches: [`${host}/projects/*/work_packages*`],
@@ -947,6 +950,8 @@ async function doRegisterHostScripts() {
   await drop();
   await chrome.scripting.registerContentScripts(want);
   console.log('[BacklogMonitor] Content scripts registered for', host, '· skin', skin);
+  const fast = list => list.some(s => s.id === `${HOST_SCRIPT_PREFIX}fast`);
+  return fast(old) !== fast(want);
 }
 
 // A skin's scripts and styles, split by route so a page loads only the CSS it uses
@@ -1013,6 +1018,7 @@ async function injectSkin(skin) {
   }
 }
 
+/** Loads the open pages again that have a version of our own: those come and go with a page load. */
 async function reloadCardPages() {
   const host = await getHost();
   if (!host) return;
@@ -1023,8 +1029,8 @@ async function reloadCardPages() {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
   if (HOST_KEY in changes) registerHostScripts();
-  // Our own pages come and go with a page load, so the open ones are loaded again.
   if (CARDS_KEY in changes && !changes[CARDS_KEY].newValue !== !changes[CARDS_KEY].oldValue) registerHostScripts().then(reloadCardPages);
+  if (FAST_KEY in changes) registerHostScripts().then(swapped => swapped && reloadCardPages());
   // Jira style, UI 2.0 and the iOS skin are mutually exclusive: the one just turned on wins.
   const on = SKIN_KEYS.find(k => changes[k]?.newValue === true);
   if (on) chrome.storage.local.set({ ...Object.fromEntries(SKIN_KEYS.filter(k => k !== on).map(k => [k, false])), ...(on === SKINS.ios ? {} : { [CARDS_KEY]: false }) });
@@ -1033,7 +1039,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
       const skin = pageSkin(s);
       if (skin === lastSkin) return;
       lastSkin = skin;
-      registerHostScripts();
+      registerHostScripts().then(swapped => swapped && reloadCardPages());
       injectSkin(skin);
     });
   }

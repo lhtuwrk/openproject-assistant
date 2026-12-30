@@ -14,7 +14,7 @@ if (!window.__blmBulkSelect) {
     picked.clear();
     for (const row of document.querySelectorAll('tr[data-work-package-id].-checked:not(.blm-bulk-out, .blm-bulk-gone)')) {
       const id = row.dataset.workPackageId;
-      if (/^\d+$/.test(id) && row.getClientRects().length && !inDetails(row)) picked.add(id);
+      if (/^\d+$/.test(id) && row.checkVisibility() && !inDetails(row)) picked.add(id);
     }
   }
   /** Empties the selection with OpenProject's own shortcut, which opens nothing. */

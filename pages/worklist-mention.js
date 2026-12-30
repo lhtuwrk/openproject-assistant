@@ -110,9 +110,15 @@ export function mentions({ box, page, source, people, personHtml, stories, story
     if (!t) return;
     // Through execCommand, so that Ctrl+Z takes it back like anything typed.
     if (t.range) {
+      // As text that is then made a link: html put in at the end of a paragraph can land behind it.
       const s = getSelection();
       s.removeAllRanges(); s.addRange(t.range);
-      document.execCommand('insertHTML', false, `<a ${kind === '#' ? '' : 'class="user-mention" '}href="/${type}s/${id}">${attr(text)}</a>&nbsp;`);
+      document.execCommand('insertText', false, `${text} `);
+      s.setBaseAndExtent(s.focusNode, s.focusOffset - text.length - 1, s.focusNode, s.focusOffset - 1);
+      document.execCommand('createLink', false, `/${type}s/${id}`);
+      const a = [...page.querySelectorAll('a')].find(x => s.containsNode(x, true));
+      if (kind === '@') a?.classList.add('user-mention');
+      if (a?.nextSibling?.nodeType === 3) s.collapse(a.nextSibling, 1); else s.collapseToEnd();   // behind the space
     } else {
       source.setSelectionRange(t.start, t.end);
       document.execCommand('insertText', false, `${kind === '#' ? text : mentionTag(type, id, text)} `);

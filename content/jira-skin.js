@@ -289,6 +289,8 @@ function headTextNode(link) {
  *  around it carries the sort icon and the "Open menu" label, neither of which
  *  this may touch. */
 function shortenColumnHeads() {
+  for (const th of document.querySelectorAll('.work-package-table th.blm-jx-points')) if (!th.querySelector('a#storyPoints')) th.classList.remove('blm-jx-points');
+  for (const link of document.querySelectorAll('.work-package-table a#storyPoints')) link.closest('th')?.classList.add('blm-jx-points');
   for (const [col, short] of Object.entries(SHORT_HEADS)) {
     for (const link of document.querySelectorAll(`a#${col}`)) {
       const node = headTextNode(link);
@@ -315,6 +317,7 @@ function titleSubjects() {
 function titleIconCells() {
   iconCellsTitled = true;
   for (const cell of document.querySelectorAll('.work-package-table td:is(.type, .priority)')) {
+    cell.classList.toggle('blm-jx-iconcell', !!cell.querySelector('.blm-jx-icon'));
     const text = cell.textContent.trim();
     if (!text || cell.title === text) continue;
     cell.title = text;
@@ -336,6 +339,8 @@ function untitleIconCells() {
  *  goes on the heading as a tooltip. `false` puts the names back. */
 const ICON_HEADS = { type: 'T', priority: 'P' };
 function shortenIconHeads(on) {
+  for (const th of document.querySelectorAll('.work-package-table th.blm-jx-iconcol')) if (!on || !th.querySelector('a:is(#type, #priority)')) th.classList.remove('blm-jx-iconcol');
+  if (on) for (const link of document.querySelectorAll('.work-package-table a:is(#type, #priority)')) link.closest('th')?.classList.add('blm-jx-iconcol');
   for (const [col, short] of Object.entries(ICON_HEADS)) {
     for (const link of document.querySelectorAll(`.work-package-table a#${col}`)) {
       const node = headTextNode(link);
@@ -365,7 +370,8 @@ function renderLabelTags() {
     let tags = field.querySelector(':scope > .blm-label-tags');
     const text = [...field.childNodes].filter(n => n !== tags).map(n => n.textContent).join('');
     const names = text.split(',').map(s => s.trim()).filter(s => s && !/^[-–—]$/.test(s));
-    if (!names.length || field.classList.contains('-placeholder')) { tags?.remove(); continue; }
+    if (!names.length || field.classList.contains('-placeholder')) { tags?.remove(); field.classList.remove('blm-tagged'); continue; }
+    field.classList.add('blm-tagged');   // not :has(), see .blm-jx-iconcell
     const key = names.join('\n');
     if (tags?.dataset.labels === key) continue;
     if (!tags) {
@@ -383,6 +389,7 @@ function renderLabelTags() {
 function removeLabelTags() {
   labelTagsDrawn = false;
   document.querySelectorAll('.blm-label-tags').forEach(el => el.remove());
+  document.querySelectorAll('.blm-tagged').forEach(el => el.classList.remove('blm-tagged'));
 }
 
 // Idempotent: a second pass over the same rows changes nothing, so the
@@ -985,19 +992,19 @@ html.${WP_CLASS} .work-package-table td.type * {
 }
 
 /* "Type and priority as icons": every text in the cell but the icon is hidden, the
-   cell's tooltip carries the name. Not while the cell is being edited (ng-select). */
-html.${WP_CLASS}.blm-icon-only .work-package-table td:is(.type, .priority):has(.blm-jx-icon):not(:has(ng-select)),
-html.${WP_CLASS}.blm-icon-only .work-package-table td:is(.type, .priority):has(.blm-jx-icon):not(:has(ng-select)) * {
+   cell's tooltip carries the name. Not while the cell is being edited. (A class, set by
+   titleIconCells(): ":has(…) *" makes Chrome restyle the whole page with every change.) */
+html.${WP_CLASS}.blm-icon-only .work-package-table td.blm-jx-iconcell:not(.-editing),
+html.${WP_CLASS}.blm-icon-only .work-package-table td.blm-jx-iconcell:not(.-editing) * {
   font-size: 0 !important;
 }
 html.${WP_CLASS}.blm-icon-only .work-package-table td:is(.type, .priority) .blm-jx-icon { margin-right: 0; vertical-align: middle; }
 /* Their headings ("T", "P") would still hold the columns at ~74 px: OpenProject's
    sort header has a 40 px minimum, 12 px of padding and the "Open menu" arrow (the
-   menu still opens from a click on the heading). Header cells carry no column
-   class, so they are found by their sort link's id. */
-:is(html.${WP_CLASS}, html.${IOS_WP_CLASS}).blm-icon-only .work-package-table thead th:has(a:is(#type, #priority)) .generic-table--sort-header-outer { padding-right: 0 !important; }
-:is(html.${WP_CLASS}, html.${IOS_WP_CLASS}).blm-icon-only .work-package-table thead th:has(a:is(#type, #priority)) .generic-table--sort-header { min-width: 0 !important; }
-:is(html.${WP_CLASS}, html.${IOS_WP_CLASS}).blm-icon-only .work-package-table thead th:has(a:is(#type, #priority)) op-icon { display: none !important; }
+   menu still opens from a click on the heading). shortenIconHeads() marks them. */
+:is(html.${WP_CLASS}, html.${IOS_WP_CLASS}).blm-icon-only .work-package-table thead th.blm-jx-iconcol .generic-table--sort-header-outer { padding-right: 0 !important; }
+:is(html.${WP_CLASS}, html.${IOS_WP_CLASS}).blm-icon-only .work-package-table thead th.blm-jx-iconcol .generic-table--sort-header { min-width: 0 !important; }
+:is(html.${WP_CLASS}, html.${IOS_WP_CLASS}).blm-icon-only .work-package-table thead th.blm-jx-iconcol op-icon { display: none !important; }
 /* When the icon sits in front of the editable field rather than inside it, the
    (now empty) field is laid over the icon so clicking the icon still edits. */
 html.${WP_CLASS}.blm-icon-only .work-package-table td:is(.type, .priority) .blm-jx-icon + .inline-edit--display-field {
@@ -1006,8 +1013,8 @@ html.${WP_CLASS}.blm-icon-only .work-package-table td:is(.type, .priority) .blm-
 }
 
 /* "Labels as tags": one grey tag per label in place of "a, b, c" */
-html.${WP_CLASS} .inline-edit--display-field:has(> .blm-label-tags),
-html.${WP_CLASS} .inline-edit--display-field:has(> .blm-label-tags) > :not(.blm-label-tags) { font-size: 0 !important; }
+html.${WP_CLASS} .inline-edit--display-field.blm-tagged,
+html.${WP_CLASS} .inline-edit--display-field.blm-tagged > :not(.blm-label-tags) { font-size: 0 !important; }
 html.${WP_CLASS} .blm-label-tags {
   display: inline-flex; flex-wrap: wrap; gap: 4px; max-width: 100%; vertical-align: middle;
 }
@@ -1140,12 +1147,12 @@ html.${WP_CLASS} .work-package-table thead th:is(.estimatedTime, .remainingTime,
 }
 
 /* Points is the exception: a chip is a shape, not a run of digits, so it centres
-   in its column and the heading centres with it. The heading is reached through
-   the sort link's id, the same exact handle shortenColumnHeads() uses, because
-   whether the cell itself carries a storyPoints class is unverified. */
+   in its column and the heading centres with it. shortenColumnHeads() marks the
+   heading: ":has(a#storyPoints) > *" made Chrome restyle the whole page with
+   every change on it. */
 html.${WP_CLASS} .work-package-table tbody tr.wp-table--row > td.storyPoints,
-html.${WP_CLASS} .work-package-table th:has(a#storyPoints) { text-align: center; }
-html.${WP_CLASS} .work-package-table th:has(a#storyPoints) > * { justify-content: center; }
+html.${WP_CLASS} .work-package-table th.blm-jx-points { text-align: center; }
+html.${WP_CLASS} .work-package-table th.blm-jx-points > * { justify-content: center; }
 
 /* An empty editable cell reads as "nothing here" at rest and as "fill me" on row
    hover: OpenProject's placeholder dash only shows while the row is under the
@@ -1448,7 +1455,9 @@ html.${WP_CLASS} .work-packages--subject-type-row > .work-packages--type-selecto
    min-width 0 would otherwise collapse it (and its drop-down) to nothing.
    OpenProject's drop-down panel may be placed inside this row; nothing above
    targets it (only the two known children are flexed), so it keeps its layout. */
-html.${WP_CLASS} .work-packages--subject-type-row > .work-packages--type-selector:has(.ng-select, select) .inline-edit--container > div:has(.ng-select, select) {
+/* .-active is OpenProject's class for a field being edited. Not :has(select): with that rule every change below
+   a story restyled the whole page (130 ms on a list of 25). */
+html.${WP_CLASS} .work-packages--subject-type-row > .work-packages--type-selector .inline-edit--container.-active > div:not([hidden]) {
   min-width: 200px !important; flex: 0 0 auto;
 }
 html.${WP_CLASS} .work-packages--subject-type-row .work-packages--type-selector .ng-select { min-width: 200px; }
@@ -4179,6 +4188,7 @@ function relationsCountEl(link) {
 }
 
 function adjustRelationsCount() {
+  if (globalThis.__blmFast) return;   // content/fast/story.js leaves the children out itself
   const link = relationsTab();
   const kids = childCache.get(viewWpId());
   if (!link || !Array.isArray(kids)) return;

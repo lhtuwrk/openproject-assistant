@@ -308,6 +308,10 @@ The Files tab shows attachments as cards (thumbnail or file-type tile, name,
 size · date · uploader) with a Grid | List toggle (`__blm_file_view`); own switch
 ("Attachment cards", `html.blm-files`), works with Jira style off. Backlogs versions become grey sprint containers of white rows.
 
+With Fast pages on (`content/fast/`, the default) these pages are drawn by us, but this look stays the one
+definition: change it in `jira-skin.js`, for both. `content/fast/base.css` only stands in for the styles
+OpenProject's own components bring along, so it follows OpenProject, not this file.
+
 ## Injected skin 2.0 (Apple OS 26/27)
 Planned replacement for the Jira skin on work packages, behind its own switch
 ("UI 2.0", `__blm_ui2`, default off while it rolls out; mutually exclusive with Jira
