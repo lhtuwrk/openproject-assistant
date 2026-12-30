@@ -8,6 +8,7 @@
 // of being saved. Something we can't show at all (a macro) opens in the Markdown view from the start.
 
 import { renderMarkdown, uploadAttachment } from '../shared/api.js';
+import { mentions, mentioned, mentionTag } from './worklist-mention.js';
 
 const KEEP_STYLE = 'data-keep-style';
 
@@ -19,6 +20,7 @@ export function prepare(html) {
   const doc = new DOMParser().parseFromString(`<div>${html ?? ''}</div>`, 'text/html'), root = doc.body.firstElementChild;
   // Headings come with an empty link to themselves; it isn't part of the text.
   for (const a of root.querySelectorAll('a[href^="#"]')) if (!a.textContent.trim() && !a.querySelector('img')) a.remove();
+  for (const m of root.querySelectorAll('mention[data-id]')) { const a = doc.createElement('a'); a.className = 'user-mention'; a.href = `/${m.dataset.type}s/${m.dataset.id}`; a.textContent = m.textContent; m.replaceWith(a); }   // from a draft
   for (const el of root.querySelectorAll('[style]')) el.setAttribute(KEEP_STYLE, el.getAttribute('style'));
   for (const box of root.querySelectorAll('input[type="checkbox"]')) {
     const s = doc.createElement('span');
@@ -49,7 +51,10 @@ function rawHtml(el) {
     for (const a of ['data-blob', KEEP_STYLE, 'style', 'tabindex', 'role', 'aria-label', 'target', 'rel', 'contenteditable']) e.removeAttribute(a);
     if (style) e.setAttribute('style', style);
   }
-  return c.outerHTML.replace(/\n\s*\n/g, '\n');   // an empty line would end the html
+  const box = document.createElement('div');
+  box.append(c);
+  for (const a of box.querySelectorAll('a.user-mention')) { const who = mentioned(a.getAttribute('href')); if (who) a.outerHTML = mentionTag(...who, a.textContent.trim()); }   // a link would notify nobody
+  return box.innerHTML.replace(/\n\s*\n/g, '\n');   // an empty line would end the html
 }
 
 function inline(node) {
@@ -67,8 +72,8 @@ function inline(node) {
       case 'IMG': out += rawHtml(n); break;
       case 'A': {
         const href = n.getAttribute('href') ?? '', text = n.textContent.trim();
-        const user = /\/users\/(\d+)$/.exec(href);
-        if (user && (n.classList.contains('user-mention') || text.startsWith('@'))) { const t = text.startsWith('@') ? text : `@${text}`; out += `<mention class="mention" data-id="${user[1]}" data-type="user" data-text="${t.replace(/"/g, '&quot;')}">${escText(t)}</mention>`; }
+        const who = mentioned(href);
+        if (who && (n.classList.contains('user-mention') || text.startsWith('@'))) { const t = text.startsWith('@') ? text : `@${text}`; out += mentionTag(...who, t, escText(t)); }
         else if (/^#{1,3}\d+$/.test(text) && /\/work_packages\/\d+/.test(href)) out += text;
         else if (n.querySelector('img')) out += rawHtml(n);
         else if (!href) out += inline(n);
@@ -122,7 +127,8 @@ function blocks(root, tight) {
   return out.join(tight ? '\n' : '\n\n');
 }
 
-export const toMarkdown = root => blocks(root).trim();
+/** With plain spaces around "#12": OpenProject makes no link of a number with a no-break space after it. */
+export const toMarkdown = root => blocks(root).trim().replace(/\u00a0(?=#\d)|(?<=#\d+)\u00a0/g, ' ');
 
 /** Words, pictures, links and ticks of a piece of rich text, for telling whether two of them say the same. */
 function gist(root) {
@@ -157,12 +163,14 @@ const STYLES = [['p', 'Text'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 
  *   draft        { html } or { raw } not saved earlier
  *   safe(html)   makes html safe to show
  *   pictures(el) loads the pictures in el
+ *   people(id), personHtml(href, name)   who can be mentioned with "@"
+ *   stories(text), storyHtml(story)      what "#" finds
  *   icon, label, save, hint
  *   onDraft(draft | null)
  *   onSave(raw)  resolves when saved; throws to keep the editor open
  *   onCancel()   null: no Cancel button
  */
-export function openEditor(host, { id, raw = '', html = '', draft = null, safe, pictures, icon, label, save = 'Save', hint = '', onDraft = () => {}, onSave, onCancel = null }) {
+export function openEditor(host, { id, raw = '', html = '', draft = null, safe, pictures, people, personHtml, stories, storyHtml, icon, label, save = 'Save', hint = '', onDraft = () => {}, onSave, onCancel = null }) {
   const plainOnly = hasMacros(html);
   host.innerHTML = `<div class="editor"><div class="toolbar" role="toolbar" aria-label="Format">
       <select data-style aria-label="Paragraph style" title="Paragraph style">${STYLES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select><span class="gap"></span>
@@ -171,7 +179,7 @@ export function openEditor(host, { id, raw = '', html = '', draft = null, safe, 
     <div class="rich page" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${label}" data-hint="${hint}"></div>
     <textarea class="source" aria-label="${label}, Markdown" hidden></textarea>
     <p class="bad" role="alert"></p>
-    <div class="ends"><span class="quiet">Ctrl+Enter saves · paste or drop pictures</span>${onCancel ? '<button type="button" class="btn" data-no>Cancel</button>' : ''}<button type="button" class="btn primary" data-save>${save}</button></div>
+    <div class="ends"><span class="quiet">Ctrl+Enter saves · @ people · # stories · drop pictures</span>${onCancel ? '<button type="button" class="btn" data-no>Cancel</button>' : ''}<button type="button" class="btn primary" data-save>${save}</button></div>
     <input type="file" accept="image/*" multiple hidden></div>`;
   const q = s => host.querySelector(s), page = q('.page'), source = q('.source'), bar = q('.toolbar'), file = q('input[type=file]');
   const bad = t => { q('.bad').textContent = t; };
@@ -320,6 +328,9 @@ export function openEditor(host, { id, raw = '', html = '', draft = null, safe, 
   page.addEventListener('dragstart', () => { moving = true; });
   page.addEventListener('dragend', () => { moving = false; });
   host.firstElementChild.addEventListener('drop', e => { const p = pics(e.dataTransfer); if (moving || !p.length || p.length < e.dataTransfer.files.length) return; e.preventDefault(); addPictures(p); });
+
+  // ── People and stories ──
+  mentions({ box: host.firstElementChild, page, source, people: () => people(id), personHtml, stories, storyHtml, picked: note });
 
   // ── Keys and text ──
   page.addEventListener('click', e => {

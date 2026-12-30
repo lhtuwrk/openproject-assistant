@@ -17,7 +17,7 @@
 
 import {
   fetchWorkPackage, fetchSubtasksOf, fetchSchema, fetchWorkPackageActivities, fetchRelations, fetchAttachments, fetchWatchers, fetchEditForm,
-  fetchAvailableAssignees, fetchUserAvatar, fetchUserName, fetchBacklogBlob, fetchActiveProjects, fetchTaskTypeHref, patchWorkPackage, createWorkPackage,
+  fetchAvailableAssignees, fetchMentionable, searchWorkPackages, fetchUserAvatar, fetchUserName, fetchBacklogBlob, fetchActiveProjects, fetchTaskTypeHref, patchWorkPackage, createWorkPackage,
   postComment, markNotificationsRead, idFromHref, parseIsoHours, fetchTimeEntryForm, createTimeEntry, deleteTimeEntry,
 } from '../shared/api.js';
 import { requireHost } from '../shared/config.js';
@@ -25,6 +25,7 @@ import { cachedMe, initials, avatarHue, todayStr } from '../shared/me.js';
 import { safeHtml } from '../shared/safe-html.js';
 import { openEditor, prepare } from './worklist-editor.js';
 import { createUploads } from './worklist-upload.js';
+import { beforeStatus, RULES } from './worklist-resolve.js';
 import { createNav } from './worklist-nav.js';
 import { queryView, backlogsView, inboxView, readSchema } from './worklist-sources.js';
 
@@ -1049,7 +1050,8 @@ async function pick(anchor, id, key, fixed, current) {
     const o = options[b.dataset.i], v = valueOf(o);
     if (many) { chosen.delete(null); if (!chosen.delete(v) && v) chosen.add(v); paint(); return; }
     menu.hidePopover();
-    if (!chosen.has(v)) change(id, fixed ? { [key]: v } : { _links: { [key]: { href: o.href, title: o.href ? o.title : undefined } } });
+    if (chosen.has(v)) return;
+    if (key === 'status') toStatus(id, { href: o.href, title: o.title }); else change(id, fixed ? { [key]: v } : { _links: { [key]: { href: o.href, title: o.href ? o.title : undefined } } });
   };
 }
 
@@ -1184,6 +1186,15 @@ function regroup(id, key) {
   if (!from.count && !from.keep) view.groups.splice(view.groups.indexOf(from), 1);
 }
 
+const rules = { ...RULES };   // Settings → what is asked when a story is resolved
+/** A new status, with what has to be asked or added first when it finishes the story (worklist-resolve.js). */
+async function toStatus(id, link) {
+  const wp = wps.get(id), schema = wp._links.schema?.href, wait = on => document.querySelectorAll(`[data-edit="status"][data-wp="${id}"]`).forEach(b => { if (on) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy'); });
+  const extra = await beforeStatus({ wp, status: link.title, rules, esc, glyph, hasKids: !!(wp._links.children?.length || kidsOf.get(id)?.length), waiting: () => wait(true), schema: () => schemas.get(schema) ?? fetchSchema(schema).then(readSchema) });
+  wait(false);
+  if (extra) change(id, { ...extra, _links: { status: link } });
+}
+
 const queue = new Map();   // id -> the last write, so two quick changes to one story don't race on its lockVersion
 
 /**
@@ -1203,7 +1214,7 @@ function change(id, to, { undo = true } = {}) {
   show();
   flash(id, 'arrived');
   if (undo) {
-    const k = keys[0], name = keys.length > 1 && keys.includes('startDate') ? 'Date' : fieldName(wp(), k), now = keys.includes('startDate') ? fieldText(wp(), 'date') : textOf(wp(), k);
+    const k = links.status ? 'status' : keys[0], name = keys.length > 1 && keys.includes('startDate') ? 'Date' : fieldName(wp(), k), now = keys.includes('startDate') ? fieldText(wp(), 'date') : textOf(wp(), k);
     toast(`#${id} ${k === 'subject' ? 'has a new title' : k === 'description' ? 'has a new description' : `${name}: ${now || 'none'}`}`, { label: 'Undo', run: () => change(id, old, { undo: false }) });
   }
   const bare = l => Array.isArray(l) ? l.map(bare) : { href: l.href ?? null };
@@ -1252,7 +1263,17 @@ function retitle() {
   t.onblur = () => end(true);
 }
 
-const editorKit = { safe: h => safeHtml(h, HOST), pictures: loadPictures, icon };
+const mentionable = new Map();   // project id -> Promise<people and groups>
+const editorKit = {
+  safe: h => safeHtml(h, HOST), pictures: loadPictures, icon, personHtml,
+  people: id => {
+    const project = idFromHref(wps.get(id)._links.project.href);
+    if (!mentionable.has(project)) mentionable.set(project, fetchMentionable(project).catch(e => { mentionable.delete(project); throw e; }));
+    return mentionable.get(project);
+  },
+  stories: searchWorkPackages,
+  storyHtml: s => `${glyph(s.status)}<small>#${esc(s.id)}</small><span class="w">${esc(clean(s.title))}</span>`,
+};
 
 /** The description edited where it stands. A click puts the caret where it was made. */
 function describe(e) {
@@ -1415,7 +1436,7 @@ $('list').addEventListener('drop', async e => {
   try {
     const o = g.href ? { href: g.href, title: g.label } : (await optionsFor(wps.get(id), key)).find(x => x.title === g.label);
     if (key === 'status' && !(await statusesFor(wps.get(id))).some(s => s.title === g.label)) { toast(`#${id} can't go from ${titleOf(wps.get(id), 'status')} to ${g.label}.`); return; }
-    if (o) change(id, { _links: { [key]: { href: o.href, title: o.title } } });
+    if (o && key === 'status') toStatus(id, { href: o.href, title: o.title }); else if (o) change(id, { _links: { [key]: { href: o.href, title: o.title } } });
   } catch (x) { toast(`#${id} wasn't moved: ${x.message}`); }
 });
 document.addEventListener('dragend', () => { if (dragged) rowEls.get(dragged)?.classList.remove('held'); dragged = null; document.querySelectorAll('.target').forEach(x => x.classList.remove('target')); });
@@ -1716,6 +1737,10 @@ const SETTINGS = {
   __blm_ios_compact: v => { root.classList.toggle('compact', v === true); fit(); },
   [ACTIVITY_KEY]: v => { if (v) shows = { ...shows, ...v }; if (at.wp) paintTabs(); },
   [ACTIVITY_ON]: v => { showsOn = v !== false; if (at.wp) paintTabs(); },
+  __blm_confirm_subtasks: v => { rules.subtasks = v !== false; },
+  __blm_fixed_version: v => { rules.fixed = v !== false; },
+  __blm_auto_progress: v => { rules.progress = v !== false; },
+  __blm_fixed_version_cfg: v => { rules.cfg = { ...RULES.cfg, ...v }; },
   __blm_quote: v => { quoteOn = v !== false; paintQuote(); },
   __blm_burndown_button: v => { burndownOn = v !== false; if (view) paintHead(); },
   __blm_jira_animation: v => { animations = v !== false; root.classList.toggle('still', !animations); },

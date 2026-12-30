@@ -439,6 +439,10 @@ shadows and motion are named at the top of `worklist.css`, light then dark, and 
   they are held there, and the Files tab comes forward. Pictures dropped on a text being written go into
   the text. A tray at the bottom right shows each file's progress, Cancel and Try again, and stays while
   the reader goes on to other stories.
+- Resolving or closing a story with open subtasks, or one that lacks its Fixed in version, asks first, in one
+  small dialog (`worklist-resolve.js`); the same switches in Settings as for OpenProject's own pages.
+- In a text, @ opens the project's people and # with a number or words of a title finds stories, in a menu at
+  the caret (`worklist-mention.js`). Story titles there get two lines; the caret never leaves the text.
 - Spent time is logged, not written: Log time in the sheet's bar, T, or a click on the field opens one
   small form (subtask, hours, day, activity, comment) with Undo.
 - Keys: J K, Enter, S, A, T, E, O, F, /, Esc. One row at a time is in the Tab order.

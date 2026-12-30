@@ -37,6 +37,16 @@ export function sprintIndexForName(name) {
   return Math.ceil((Date.UTC(2000 + +m[1] % 100, +m[2] - 1, 1) - Date.UTC(2026, 3, 23)) / (14 * 86400000)) + 'ABC'.indexOf(m[3].toUpperCase());
 }
 
+/** "2.47, 2.48" (a Fixed in version) as a list, each release once. */
+export const releaseList = text => [...new Set(String(text ?? '').split(',').map(x => x.trim()).filter(Boolean))];
+/** The release a sprint ships ("2.48"), counted from the Settings anchor; '' when unknown. */
+export function releaseFor(sprint, cfg) {
+  const at = sprintIndexForName(sprint), base = sprintIndexForName(cfg?.sprint);
+  const m = /^\s*(\d+)\.(\d+)\s*$/.exec(String(cfg?.version ?? ''));
+  if (at == null || base == null || !m || +m[2] + at - base < 0) return '';
+  return `${m[1]}.${String(+m[2] + at - base).padStart(m[2].length, '0')}`;
+}
+
 export function sprintInfo(idx) {
   const startMs = SPRINT_ANCHOR_START + idx * SPRINT_LEN_DAYS * SPRINT_DAY_MS;
   const endMs   = sprintEndMs(idx);

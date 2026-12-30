@@ -599,6 +599,26 @@ export async function fetchAvailableAssignees(projectId) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/**
+ * The people and groups of a project that a text can mention: all its members, as OpenProject's own
+ * "@" list has them. Whoever may not read that list gets the people work can be assigned to.
+ * @param {number|string} projectId
+ * @returns {Promise<Array<{href:string, id:string, name:string}>>}
+ */
+export async function fetchMentionable(projectId) {
+  const filters = encodeURIComponent(JSON.stringify([
+    { type: { operator: '=', values: ['User', 'Group'] } },
+    { status: { operator: '!', values: ['3'] } },   // locked
+    { member: { operator: '=', values: [String(projectId)] } },
+  ]));
+  const data = await apiFetch(`/api/v3/principals?filters=${filters}&pageSize=500`).catch(() => null);
+  const all = (data?._embedded?.elements ?? [])
+    .map(u => ({ href: u._links?.self?.href, id: String(u.id ?? ''), name: (u.name ?? '').replace(/\s+/g, ' ').trim() }))
+    .filter(u => u.href && u.name)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return all.length ? all : fetchAvailableAssignees(projectId);
+}
+
 // ─── Aggregation ─────────────────────────────────────────────────────────────
 
 /**
