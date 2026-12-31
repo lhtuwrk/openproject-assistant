@@ -66,7 +66,7 @@
     if (m.type === 'original') showOriginal();
     if (m.type === 'settings') globalThis.blmOpenDrawer?.(`${chrome.runtime.getURL('pages/sidepanel.html')}?embedded=1`, 'Quick settings', '380px');
     // The Burndown drawer lives in this world (content/quick-settings-host.js), over the frame.
-    if (m.type === 'burndown') globalThis.blmOpenDrawer?.(`${chrome.runtime.getURL('pages/viewer.html')}?${new URLSearchParams(String(m.params))}`, 'Burndown chart', '1100px');
+    if (m.type === 'burndown') globalThis.blmOpenDrawer?.(`${chrome.runtime.getURL('pages/viewer.html')}?${new URLSearchParams(String(m.params))}`, 'Burndown chart', '1180px', { canvas: String(m.canvas), spring: String(m.spring), dark: m.dark === true, warm: m.warm === true });
     if (m.type === 'url') {
       const u = new URL(String(m.path), location.origin);
       if (isOurs(u) && u.href !== location.href) history[m.replace ? 'replaceState' : 'pushState'](null, '', u.pathname + u.search);

@@ -159,7 +159,7 @@ async function initSkin() {
   select.addEventListener('change', () => { show(); setSkin(select.value); });
 }
 
-// Background colour of the Cards pages: a hex, or no key at all for the usual blue. worklist.css tones it down.
+// Background colour of the Cards pages: a hex, or no key at all for the usual blue. cards-tokens.css tones it down.
 async function initBackground() {
   const KEY = '__blm_cards_bg', picks = [...document.querySelectorAll('input[name="bg"]')], own = document.getElementById('bg-own');
   const show = (v = '') => {

@@ -65,6 +65,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Planning: open any level in the lobby to see its stories (ID, title, assignee, status, points, labels), drag a story to reorder it or onto another level (or pick a level from its dropdown) to move it by hand, and copy the whole setup — grouping, order, splits, minutes, breaks, window — to paste into Planning on another machine.
 
 ### Changed
+- Cards style: Burndown opens as a sheet in the same look, with the background colour you chose and each status in the colour it has in the list. It is there at once instead of after seconds of grey boxes, slides in smoothly and stays as you left it until you leave the page.
+- The first time a sprint's Burndown is opened it shows how far it is ("24 of 60 stories") instead of only a spinner, and gets there sooner: the sprint you opened is fetched before the others. When it can't be fetched it says so, with a Try again button.
+- Burndown opens faster in the other styles' drawer too: a list it has been opened from before is recognised without asking OpenProject.
 - Resolving a User story now asks for its Fixed in version too, as for a Bug. "Resolve without" still skips it; the types are set in Settings.
 - Work package type icons are now our own instead of look-alikes of Jira's: Task is a to-do list, User story a person, Epic stacked layers, Bug a beetle and Feature a sparkle — in the iOS and Jira skins (list, story page, type picker), Time log, Planning and the #id chips.
 - iOS skin: editing a row's priority in the list now opens the same pop-up button and frosted menu as its status and type, with the priority's dot on the value and on each choice and a checkmark on the current one.

@@ -658,18 +658,19 @@ function buildSnapshotFromStates(states) {
   }));
 }
 
-/** Fetch activities in small parallel batches to avoid hammering the server. */
-async function batchFetchActivities(wpIds, batchSize = 10, onProgress) {
-  const results = [];
-  for (let i = 0; i < wpIds.length; i += batchSize) {
-    const batch = await Promise.all(
-      wpIds.slice(i, i + batchSize).map(id =>
-        fetchWorkPackageActivities(id).catch(() => [])
-      )
-    );
-    results.push(...batch);
-    onProgress?.(Math.min(results.length, wpIds.length), wpIds.length);
-  }
+/** Fetch activities, a few at a time to avoid hammering the server; the next starts as soon as one is in. */
+async function batchFetchActivities(wpIds, atOnce = 10, onProgress) {
+  const results = new Array(wpIds.length);
+  let next = 0, done = 0;
+  onProgress?.(0, wpIds.length);
+  await Promise.all(Array.from({ length: Math.min(atOnce, wpIds.length) }, async () => {
+    while (next < wpIds.length) {
+      const i = next++;
+      results[i] = await fetchWorkPackageActivities(wpIds[i]).catch(() => []);
+      done++;
+      if (done % 3 === 0 || done === wpIds.length) onProgress?.(done, wpIds.length);   // every tab hears of each write
+    }
+  }));
   return results;
 }
 
@@ -773,10 +774,11 @@ async function rebuildVersionDays(v, settings, dates, firstDate, today) {
   return saved;
 }
 
-async function reconstructMissingDays() {
+/** `firstId`: the version somebody is looking at; its days are rebuilt before the others'. */
+async function reconstructMissingDays(firstId = null) {
   if (!(await burndownEnabled())) return;
   await trackCurrentSprint();
-  const tracked  = await getTracked();
+  const tracked  = (await getTracked()).sort((a, b) => (b.versionId === firstId) - (a.versionId === firstId));
   const settings = await loadSettings();
   if (!tracked.length) return;
 
@@ -1101,7 +1103,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === 'sync-now') {
     sendResponse({ started: true });
     // Reconstruction refreshes today with its burn detail; live sync then covers versions without a start date
-    reconstructMissingDays().then(() => syncTracked());
+    reconstructMissingDays(msg.versionId).then(() => syncTracked());
   }
   // The floating assistant's button greys out while the local Claude bridge is down; a content
   // script can't reach the bridge itself (its CORS answer only allows extension origins).

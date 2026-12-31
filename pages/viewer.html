@@ -398,8 +398,13 @@
     .loading-block { height: 64px; border-radius: var(--radius-md); background: var(--surface2); animation: loading-pulse 1.4s var(--ease-in-out) infinite; }
     .loading-block.chart { height: 340px; border-radius: var(--radius-lg); }
     @keyframes loading-pulse { 50% { background: var(--overlay); } }
-    #no-data .spinner { vertical-align: -2px; margin-right: var(--space-xs); }
-    @media (prefers-reduced-motion: reduce) { .spinner, .loading-block { animation: none; } }
+    .fetching { display: grid; gap: var(--space-xs); max-width: 440px; margin: 0 auto; line-height: 1.5; }
+    .fetching strong { color: var(--text); font-weight: 600; }
+    .fetching .sync-progress-track { flex: none; height: 6px; border-radius: 3px; }
+    .fetching .sync-progress-fill { display: block; border-radius: 3px; }
+    .fetching-count { font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+    body:has(#no-data:not([style*="none"]) .fetching) #sync-progress-bar { display: none; }   /* one bar is enough */
+    @media (prefers-reduced-motion: reduce) { .spinner, .loading-block { animation: none; } .fetching .sync-progress-fill { transition: none; } .fetching .sync-progress-fill.indeterminate { width: 100%; opacity: .4; animation: none; } }
 
     /* ── Empty / no-data ──────────────────────────────────────────────── */
     #no-data { color: var(--muted); font-size: 14px; text-align: center; margin-top: 60px; line-height: 1.8; }
@@ -843,6 +848,7 @@
     html.embedded #more-details { display: none; }
     html.embedded body { padding-inline-start: 0; }
   </style>
+  <script src="cards-look.js"></script>
 </head>
 <body data-page="burndown">
 
@@ -995,7 +1001,7 @@
     <!-- Main output -->
     <div id="output">
       <div class="loading-state" role="status" aria-live="polite">
-        <div class="loading-label"><span class="spinner" aria-hidden="true"></span>Loading the burndown…</div>
+        <div class="loading-label"><span class="spinner" aria-hidden="true"></span><span id="loading-text">Loading the burndown…</span></div>
         <div class="loading-tiles" aria-hidden="true"><div class="loading-block"></div><div class="loading-block"></div><div class="loading-block"></div></div>
         <div class="loading-block chart" aria-hidden="true"></div>
       </div>

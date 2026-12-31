@@ -1629,6 +1629,14 @@ function setFilter(q) {
   if (filterProjects && at.page === 'projects') filterProjects(); else if (view?.total) render();   // no gliding here: results should keep up with typing
 }
 
+/** The Burndown as a sheet over this page (content/quick-settings-host.js), in its colours and on its spring. */
+const burndown = (warm = false) => tell({
+  type: 'burndown', warm, dark: root.dataset.theme === 'dark', canvas: getComputedStyle(document.body).backgroundColor, spring: still() ? '' : token('--spring'),
+  params: new URLSearchParams({ embedded: '1', look: 'cards', theme: root.dataset.theme, bg: root.style.getPropertyValue('--tint'), project: at.project, title: view?.name ?? '' }).toString(),
+});
+// Loaded while the pointer is on its way to the press, so it opens with the chart in it.
+for (const on of ['pointerenter', 'focus']) $('burndown').addEventListener(on, () => burndown(true));
+
 const ACT = {
   refresh: () => { if (at.wp) loadExtras(at.wp); load(); },
   original: () => tell({ type: 'original' }),   // only offered where a page of ours couldn't be shown
@@ -1648,7 +1656,7 @@ const ACT = {
   next: () => step(1),
   more: () => load({ pages: view.pages + 1 }),
   clear: () => { $('filter').value = ''; setFilter(''); $('filter').focus(); },
-  burndown: () => tell({ type: 'burndown', params: new URLSearchParams({ embedded: '1', project: at.project, title: view?.name ?? '' }).toString() }),
+  burndown: () => burndown(),
   empty: () => { showEmpty = !showEmpty; put($('fields'), fieldsHtml(wps.get(at.wp))); },
   wide: toggleWide,
   log: b => openLog(b, at.wp),
@@ -1842,11 +1850,7 @@ addEventListener('message', e => {
 const root = document.documentElement;
 const SETTINGS = {
   __blm_theme: v => { root.dataset.theme = v === 'light' ? 'light' : 'dark'; },
-  __blm_cards_bg: v => {   // Settings → Background colour
-    const on = /^#[0-9a-f]{6}$/i.test(v ?? ''), rgb = on ? v.match(/[0-9a-f]{2}/gi).map(h => parseInt(h, 16)) : [];
-    if (on) root.dataset.bg = Math.max(...rgb) - Math.min(...rgb) < 24 ? 'grey' : 'colour'; else delete root.dataset.bg;
-    root.style.setProperty('--tint', on ? v : '');
-  },
+  __blm_cards_bg: v => globalThis.blmCardsTint(v),   // Settings → Background colour (cards-look.js)
   __blm_ios_compact: v => { root.classList.toggle('compact', v === true); fit(); },
   [ACTIVITY_KEY]: v => { if (v) shows = { ...shows, ...v }; if (at.wp) paintTabs(); },
   [ACTIVITY_ON]: v => { showsOn = v !== false; if (at.wp) paintTabs(); },

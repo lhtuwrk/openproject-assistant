@@ -1,0 +1,159 @@
+/* viewer-cards.css — the Burndown page as a sheet of the Cards style (see cards-look.js). It keeps the page's own rules
+ * and gives them the colours of cards-tokens.css; below that, only what has another shape here.
+ * [data-theme] and the nesting outweigh the page's light-mode overrides. */
+:root.cards[data-theme] {
+  --bg: var(--soft); --surface: var(--card); --surface2: var(--soft); --overlay: var(--soft2); --border: transparent; --border2: var(--hair);
+  --text: var(--ink); --text2: var(--ink2); --muted: var(--ink3); --subtle: var(--ink3);
+  --accent: var(--blue); --accent2: var(--fill); --accent2-hover: var(--fill2); --on-accent: var(--on); --focus: var(--blue);
+  --red: var(--stop); --green: var(--done); --green-soft: var(--done); --over: var(--test); --orange: var(--test); --warn: var(--test);
+  --accent-bg: var(--go-bg); --accent-bg-hover: var(--soft2); --accent-border: transparent; --disabled-bg: var(--soft);
+  --warn-row-bg: var(--test-bg); --warn-row-border: transparent; --orange-tag-bg: var(--test-bg); --green-tag-bg: var(--done-bg); --met-bg: var(--done-bg);
+  --radius-sm: 8px; --radius-md: 13px; --radius-lg: 22px; --font-mono: var(--font-body);
+  --text-xs: 12px; --text-sm: 13px; --text-md: 14px; --text-lg: 18px; --text-xl: 26px;
+
+  background: var(--canvas);
+  body { background: linear-gradient(180deg, var(--glow), var(--canvas) 380px) no-repeat; font: 14px/1.45 var(--font-body); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+  ::-webkit-scrollbar { width: 12px; height: 12px; }
+  ::-webkit-scrollbar-thumb { border: 4px solid transparent; border-radius: 999px; background: color-mix(in srgb, var(--ink3) 45%, transparent) content-box; }
+  ::-webkit-scrollbar-thumb:hover { background-color: var(--ink3); }
+  ::-webkit-scrollbar-corner { background: transparent; }
+  :focus-visible { outline: 2.5px solid var(--blue); outline-offset: 2px; }
+
+  /* ── The bar ── */
+  #top-bar { min-height: 64px; padding: 12px 16px 10px 28px; border: 0; background: var(--glow); }
+  .page-title { font-size: 22px; font-weight: 700; letter-spacing: -.022em; }
+  .tb-filters { min-width: fit-content; margin-left: 10px; }
+  body:has(.loading-state, .plan-setup) .tb-range { visibility: hidden; }   /* no dates yet */
+  .ctrl-date, .ctrl-select { height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--field); color: var(--ink); font-size: 13px; }
+  .ctrl-date:hover, .ctrl-select:hover { background: var(--card); }
+  #btn-sync-now, #btn-copy-charts, #btn-close-embedded, .btn-copy-image, .btn-delete-version, .chart-menu > summary, .dd-btn {
+    height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--card); color: var(--ink); font-size: 13.5px; font-weight: 550;
+    box-shadow: 0 1px 2px var(--hair); transition: background-color var(--micro) var(--ease-out), scale var(--settle) var(--bounce);
+  }
+  :is(#btn-sync-now, #btn-close-embedded, .btn-copy-image, .btn-delete-version, .dd-btn):hover:not(:disabled), .chart-menu > summary:hover { background: var(--soft); }
+  :is(button, summary):not(:disabled):active { scale: 1.05; transition-duration: var(--micro); }
+  #btn-copy-charts { background: var(--fill); color: var(--on); }
+  #btn-copy-charts:hover { background: var(--fill2); }
+  #btn-close-embedded { display: block; width: 36px; padding: 0; font-size: 18px; font-weight: 400; }
+  #toast { border: 0; border-radius: 999px; padding: 7px 16px; background: var(--lens-toast); color: var(--toast-ink); font-weight: 500; }
+  #page-body { max-width: none; padding: 6px 24px 28px; }
+  #no-data:has(.fetching) { margin-top: 48px; }
+  .fetching { gap: 12px; max-width: 480px; padding: 28px 32px; border-radius: 28px; background: var(--card); box-shadow: var(--near); }
+  .fetching strong { font-size: 17px; }
+  #no-data button { margin-top: 14px; background: var(--fill); color: var(--on); }
+  #no-data button:hover { background: var(--fill2); }
+  #sync-progress-bar { top: 64px; padding: 6px 28px; border: 0; background: none; }
+  .sync-progress-track { height: 5px; border-radius: 3px; background: var(--soft2); }
+
+  /* ── The sprint ── */
+  .backlog-section { gap: 14px; margin-bottom: 0; }
+  .backlog-title-bar { padding: 6px 4px 0; border: 0; }
+  .backlog-title { color: var(--ink); font-weight: 650; }
+  .sync-chip { padding: 5px 11px; border: 0; font-size: 12.5px; font-weight: 550; }
+  .btn-copy-image, .btn-delete-version { height: 32px; padding: 0 14px; font-size: 13px; }
+  .btn-delete-version { background: none; box-shadow: none; color: var(--stop); }
+  .btn-delete-version:hover { background: var(--stop-bg); }
+
+  .burndown-section { gap: 16px; padding: 18px 20px 20px; border: 0; background: var(--card); box-shadow: var(--near); }
+  .pace { gap: 10px; }
+  .pace-stat { gap: 0; padding: 12px 16px 13px; border: 0; border-radius: 16px; }
+  .pace-k { font-size: 12.5px; }
+  .pace-v { font-weight: 650; letter-spacing: -.02em; }
+  .chart-menu > summary { height: 34px; background: var(--soft); box-shadow: none; }
+  .chart-menu > summary:hover, .chart-menu[open] > summary { background: var(--soft2); }
+  .menu-pop { min-width: 210px; padding: 12px 14px; border: 0; border-radius: 18px; background: var(--lens); backdrop-filter: var(--blur); box-shadow: var(--rim), var(--float); transform-origin: 40px top; }
+  .done-label { gap: 8px; min-height: 28px; font-size: 13.5px; }
+  .done-label input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--fill); }
+  .legend-chip { height: 32px; padding: 0 11px; border-radius: 999px; font-weight: 550; }
+  .legend-toggle[aria-pressed="false"] { text-decoration: none; }
+  .legend-toggle[aria-pressed="true"] { background: var(--soft2); color: var(--ink); }
+  .sw-done { background: var(--bar-done); }
+  .sw-ideal { background: repeating-linear-gradient(90deg, var(--bar-stop) 0 4px, transparent 4px 7px); }
+  .sw-buckets { background: linear-gradient(90deg, var(--bar-todo) 0 33%, var(--bar-go) 33% 66%, var(--bar-test) 66%); }
+  .burndown-canvas:focus-visible { border-radius: 14px; }
+
+  /* ── One day ── */
+  .day-detail { padding: 14px 16px; border: 0; border-radius: 16px; }
+  .day-detail.is-empty { padding: 12px 16px; border: 0; background: var(--soft); text-align: center; }
+  .dd-tabs { gap: 0; padding: 3px; border-radius: 999px; background: var(--soft2); }
+  .dd-tabs button { padding: 5px 13px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 550; color: var(--ink2); }
+  .dd-tabs button[aria-selected="true"] { background: var(--drop); color: var(--ink); font-weight: 550; box-shadow: var(--rim), 0 1px 3px var(--hair), 0 0 0 1px var(--hair); }
+  .dd-btn { height: 32px; padding: 0 13px; font-size: 13px; }
+  .dp-section-label { font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+  .dp-list { gap: 0; }
+  .dp-item { gap: 10px; padding: 7px 0; }
+  .dp-item + .dp-item { box-shadow: 0 -1px 0 var(--hair); }
+  .dp-pts { font-size: 13px; color: var(--done); }
+  .dp-pts-out { color: var(--stop); }
+  .dp-pts-moved { color: var(--test); }
+  .dp-wp-link { font-size: 13.5px; font-weight: 500; color: var(--ink); }
+  .dp-wp-link:hover { color: var(--blue); }
+  .dp-from { font-size: 12px; }
+  .dp-badge { padding: 3px 10px; border: 0; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .dp-badge.scope-up { background: var(--stop-bg); color: var(--stop); }
+  .dp-badge.scope-down { background: var(--go-bg); color: var(--go); }
+  .dp-badge:is(.no-progress, .moved-out) { background: var(--test-bg); color: var(--test); }
+  .wp-type { padding: 2px 7px; border: 0; border-radius: 7px; font-size: 10.5px; font-weight: 650; letter-spacing: .01em; }
+  .wt-bug { background: var(--bug-bg); color: var(--bug); }
+  :is(.wt-story, .wt-feature) { background: var(--story-bg); color: var(--story); }
+  .wt-epic { background: var(--epic-bg); color: var(--epic); }
+  .wt-task { background: var(--task-bg); color: var(--task); }
+  .wt-default { background: var(--other-bg); color: var(--other); }
+
+  /* ── Table, CFD, Flow ── */
+  .sec-row { min-height: 50px; padding: 0 18px; border: 0; border-radius: 18px; background: var(--card); box-shadow: var(--near); font-size: 13.5px; transition: background-color var(--micro) var(--ease-out); }
+  .sec-row:active { scale: 1; }
+  .sec-row strong { font-size: 14.5px; }
+  .sec-body, .flow-section { border: 0; border-radius: 18px; background: var(--card); box-shadow: var(--near); }
+  .flow-section { margin-top: 0; }
+  .burndown-heading { font-size: 14.5px; font-weight: 600; }
+  .cfd-section .chart-legend { flex-wrap: wrap; gap: 6px 18px; padding: 4px 0 0 8px; }
+  .legend-item { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink2); }
+  .flow-stat .l { font-size: 12.5px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+  .flow-stat .v { font-size: 24px; font-weight: 650; letter-spacing: -.02em; }
+  .flow-stat { border: 0; border-radius: 14px; background: var(--soft); }
+  .aging-row + .aging-row { border-color: var(--hair); }
+  .snapshot-table { margin: 0; font-size: 13px; }
+  .snapshot-table thead th { background: var(--soft); color: var(--ink2); }
+  .snapshot-table :is(th, td), .change-row th { border: 0; box-shadow: 0 1px 0 var(--hair); }
+  .snapshot-table :is(td.status-name, td.metric-label, td.value-cell), .change-row th { background: none; }
+  .snapshot-table tr.row-stories td.value-cell { color: var(--done); }
+  .snapshot-table tr.row-points td.value-cell { color: var(--ink); }
+  .snapshot-table td.value-cell.empty { color: var(--ink3); }
+  .change-badge { border-radius: 999px; font-size: 11.5px; font-weight: 600; }
+  .change-badge.scope-up { background: var(--stop-bg); color: var(--stop); }
+  .change-badge.scope-down { background: var(--go-bg); color: var(--go); }
+  .change-badge.progress { background: var(--done-bg); color: var(--done); }
+  .move-badge { background: var(--test-bg); color: var(--test); }
+  .move-badge.move-in { background: var(--go-bg); color: var(--go); }
+
+  /* ── Nothing yet, and what asks something ── */
+  .loading-label { padding: 6px 4px 0; }
+  .loading-tiles, .loading-block.chart { gap: 10px; }
+  .loading-block { height: 86px; border-radius: 16px; background: var(--card); opacity: .72; animation: cards-wait 1.6s var(--ease-move) infinite alternate; }
+  .loading-block.chart { height: calc(100vh - 260px); max-height: 620px; border-radius: 22px; }
+  .plan-setup { border: 0; border-radius: 22px; background: var(--card); box-shadow: var(--near); }
+  .plan-setup .panel-heading { font-size: 18px; font-weight: 650; letter-spacing: -.017em; text-transform: none; color: var(--ink); }
+  .plan-setup button { height: 36px; padding: 0 18px; border-radius: 999px; background: var(--fill); color: var(--on); font-size: 13.5px; }
+  .plan-setup .ctrl-date { background: var(--soft); }
+  :is(#copy-select-backdrop, #copy-preview-backdrop, #unsynced-backdrop) { background: color-mix(in srgb, var(--scrim) 45%, transparent); backdrop-filter: none; }
+  :is(#copy-select-box, #copy-preview-box, #unsynced-box) { border: 0; border-radius: 24px; background: var(--card); box-shadow: var(--float); }
+  :is(#copy-select-title, #copy-preview-title, #unsynced-title) { font-size: 18px; font-weight: 650; color: var(--ink); }
+  .copy-select-row { border: 0; border-radius: 14px; background: var(--soft); }
+  :is(#btn-copy-select-all, #btn-copy-select-go, #unsynced-cancel, #unsynced-confirm) { height: 40px; padding: 0 16px; border: 0; border-radius: 999px; font-size: 13.5px; font-weight: 600; }
+  :is(#btn-copy-select-go, #unsynced-confirm) { background: var(--fill); color: var(--on); }
+  #copy-preview-img-wrap { border-color: var(--hair); border-radius: 14px; }
+
+  /* ── Motion: the first time the parts rise one after the other; a menu grows out of its button ── */
+  @media (prefers-reduced-motion: no-preference) {
+    #output.first .backlog-section > *, #output.first .burndown-section > * { animation: cards-rise 460ms var(--ease-move) backwards; }
+    #output.first .burndown-section > :nth-child(2) { animation-delay: 40ms; }
+    #output.first .burndown-section > :nth-child(3) { animation-delay: 80ms; }
+    #output.first :is(.burndown-section > :nth-child(n+4), .backlog-section > :nth-child(n+3)) { animation-delay: 120ms; }
+    .chart-menu[open] > .menu-pop { animation: cards-drop var(--settle) var(--bounce); }
+    .sec-chev { transition: transform var(--move) var(--ease-move); }
+  }
+}
+@keyframes cards-rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes cards-drop { from { opacity: 0; transform: scale(.7); } 30% { opacity: 1; } }
+@keyframes cards-wait { to { opacity: .4; } }

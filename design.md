@@ -397,7 +397,7 @@ skin but our own pages on OpenProject's links, `pages/worklist*`: work-package l
 the list or on their own), Backlogs, notifications, the project list. Pages without an own version
 wear the iOS style. The user chose the look from three directions: iOS cards on a blue canvas, more
 colour and depth than the rest of this system. Geist comes from `tokens.css`; the page's colours,
-shadows and motion are named at the top of `worklist.css`, light then dark, and stay there.
+shadows and motion are named in `cards-tokens.css`, light then dark, and stay there.
 - The background colour is the reader's (Settings → Background colour, `__blm_cards_bg`). Only its hue and
   part of its strength are used, at fixed lightness, for `--canvas`, `--glow`, `--soft` and `--soft2`.
 - Around the page: a bar on top (side menu, project, quick add, the pins in their colours, search or
@@ -430,7 +430,7 @@ shadows and motion are named at the top of `worklist.css`, light then dark, and 
 - Status colours: grey to do, cobalt in progress, amber in test or review, green done, red rejected;
   each has a glyph that fills up as the work goes on. The chosen story is white on cobalt.
 - Motion is iOS 26's Liquid Glass, at the user's request; here a small overshoot is wanted. Two springs
-  in `worklist.css`: `--spring` for things that travel (rows, list, sheet, side menu) and `--bounce`
+  in `cards-tokens.css`: `--spring` for things that travel (rows, list, sheet, side menu) and `--bounce`
   for drops of glass (menus, the chosen tab, what was pressed). A menu grows out of the button that
   opened it; the chosen tab and row flow to the next one, longer on the way; a pressed button swells
   and lights up under the finger; the sheet spreads into the full story. Nothing moves while filtering.
@@ -450,6 +450,9 @@ shadows and motion are named at the top of `worklist.css`, light then dark, and 
   watcher or subtask that may go, a grip on subtasks to put them in order (this browser only, shared with the other
   styles), Add buttons on top of their tab, the rest behind ⋯ (`worklist-story.js`). What can be put back is done at
   once and offers Undo; what can't (deleting) asks first, with Cancel in focus.
+- The Burndown is a sheet too (`viewer-cards.css`): it floats 10 px inside the window over the dimmed page, and slides in
+  on `--spring` without scaling (the page inside would be drawn anew for every size). Tiles, chart and days fit one
+  window; the remaining line has a soft area under it, and a status has the colour of the bar over the list.
 - In a text, @ opens the project's people and # with a number or words of a title finds stories, in a menu at
   the caret (`worklist-mention.js`). Story titles there get two lines; the caret never leaves the text.
 - Spent time is logged, not written: Log time in the sheet's bar, T, or a click on the field opens one

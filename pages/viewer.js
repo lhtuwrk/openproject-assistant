@@ -479,9 +479,26 @@ async function copyAllChartsImage() {
   return copyToClipboard(out);
 }
 
+const CARDS = document.documentElement.classList.contains('cards');   // a sheet of the Cards style (cards-look.js)
+let cardsColors = null;   // read once per theme: { theme, colors }
+/** The Cards colours by name, as the canvas can take them. A status has the colour it has in the list's own bar. */
+function cardsChartColors(theme) {
+  if (cardsColors?.theme === theme) return cardsColors.colors;
+  const probe = document.body.appendChild(document.createElement('i'));
+  const names = { bg: 'card', grid: 'hair', axis: 'ink3', axes: 'hair', label: 'ink', muted: 'ink3', ideal: 'bar-stop', done: 'bar-done', remain: 'blue',
+    band: 'go-bg', bandHover: 'soft', cell: 'soft', cellBorder: 'soft', burned: 'done', reopened: 'stop', todayBg: 'test-bg', todayText: 'test',
+    pillScopeUp: 'stop', pillScopeDown: 'go', pillProgress: 'done', bucketSpecified: 'bar-todo', bucketProgress: 'bar-go', bucketReady: 'bar-test' };
+  const colors = { font: 'Geist, sans-serif', mono: 'Geist, sans-serif', radius: 10, round: true };
+  for (const [k, v] of Object.entries(names)) { probe.style.color = `var(--${v})`; colors[k] = getComputedStyle(probe).color; }
+  probe.remove();
+  cardsColors = { theme, colors };
+  return colors;
+}
+
 function getChartColors() {
   const light = document.documentElement.dataset.theme === 'light';
   return {
+    font: '-apple-system,sans-serif', mono: 'ui-monospace, Consolas, monospace', radius: 4, round: false,
     bg:          light ? '#ffffff' : '#18191c',
     grid:        light ? '#e8e9ec' : '#26282d',
     axis:        light ? '#8a8e96' : '#5c6069',
@@ -515,6 +532,7 @@ function getChartColors() {
     statusPalette: light ? ['#8b5cf6', '#d6336c', '#0e7490', '#c2410c', '#6d28d9', '#047857', '#a16207', '#be185d']
                          : ['#b79cff', '#f38ba8', '#89dceb', '#fab387', '#cba6f7', '#94e2d5', '#e5c890', '#f5c2e7'],
     bucketAlpha:     light ? 0.26      : 0.30,
+    ...(CARDS ? cardsChartColors(light ? 'light' : 'dark') : {}),
   };
 }
 
@@ -528,7 +546,8 @@ function getChartColors() {
  */
 function drawBurndownChart(canvas, { xDates, actual, doneActual, showBuckets = false, layers = [], ideal, maxY, notSyncedToday = false, cells = [], hover = -1, selected = -1 }) {
   const C = getChartColors();
-  const PLOT_H = 520, STRIP_H = cells.length ? 48 : 0;
+  // In the sheet the chart and its days fit the window, under the bar, the tiles and the buttons.
+  const PLOT_H = CARDS ? Math.max(300, Math.min(560, innerHeight - 440)) : 520, STRIP_H = cells.length ? 48 : 0;
   const W = Math.max(Math.min(canvas.parentElement.clientWidth || 800, 1400), 320), H = PLOT_H + STRIP_H, dpr = window.devicePixelRatio || 1;
   canvas.style.width = W+'px'; canvas.style.height = H+'px';
   canvas.width = W*dpr; canvas.height = H*dpr;
@@ -561,7 +580,7 @@ function drawBurndownChart(canvas, { xDates, actual, doneActual, showBuckets = f
     const y = yAt(v);
     ctx.strokeStyle=C.grid; ctx.lineWidth=1;
     ctx.beginPath(); ctx.moveTo(PAD.left,y); ctx.lineTo(PAD.left+CW,y); ctx.stroke();
-    ctx.fillStyle=C.axis; ctx.font='11px -apple-system,sans-serif';
+    ctx.fillStyle=C.axis; ctx.font=`11px ${C.font}`;
     ctx.textAlign='right'; ctx.textBaseline='middle';
     ctx.fillText(Number.isInteger(v) ? v : v.toFixed(1), PAD.left-8, y);
   }
@@ -570,14 +589,16 @@ function drawBurndownChart(canvas, { xDates, actual, doneActual, showBuckets = f
   const xStep = Math.ceil(38 / (n>1 ? CW/(n-1) : CW));
   for (let i = 0; i < n; i++) {
     if (i % xStep !== 0 && i !== n-1) continue;
-    ctx.fillStyle=C.axis; ctx.font='11px -apple-system,sans-serif';
+    ctx.fillStyle=C.axis; ctx.font=`11px ${C.font}`;
     ctx.textAlign='center'; ctx.textBaseline='top';
     ctx.fillText(xDates[i].slice(5), xAt(i), PAD.top+CH+10);
     ctx.strokeStyle=C.axes; ctx.lineWidth=1;
     ctx.beginPath(); ctx.moveTo(xAt(i),PAD.top+CH); ctx.lineTo(xAt(i),PAD.top+CH+5); ctx.stroke();
   }
-  ctx.strokeStyle=C.axes; ctx.lineWidth=1;
-  ctx.beginPath(); ctx.moveTo(PAD.left,PAD.top); ctx.lineTo(PAD.left,PAD.top+CH); ctx.lineTo(PAD.left+CW,PAD.top+CH); ctx.stroke();
+  if (!C.round) {
+    ctx.strokeStyle=C.axes; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(PAD.left,PAD.top); ctx.lineTo(PAD.left,PAD.top+CH); ctx.lineTo(PAD.left+CW,PAD.top+CH); ctx.stroke();
+  }
 
   // ── Today marker ─────────────────────────────────────────────────────────────
   const todayIdx = xDates.indexOf(todayStr());
@@ -586,12 +607,12 @@ function drawBurndownChart(canvas, { xDates, actual, doneActual, showBuckets = f
     ctx.setLineDash([4,4]); ctx.strokeStyle=C.muted; ctx.lineWidth=1;
     ctx.beginPath(); ctx.moveTo(tx, PAD.top); ctx.lineTo(tx, PAD.top+CH); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle=C.muted; ctx.font='10px -apple-system,sans-serif';
+    ctx.fillStyle=C.muted; ctx.font=`10px ${C.font}`;
     ctx.textAlign='center'; ctx.textBaseline='top';
     ctx.fillText('Today', tx, PAD.top+CH+28);
     if (notSyncedToday) {
       const label = '⚠ Not synced today';
-      ctx.font = 'bold 11px -apple-system,sans-serif';
+      ctx.font = `bold 11px ${C.font}`;
       const tw = ctx.measureText(label).width;
       const bpad=7, bh=20, bw=tw+bpad*2;
       const bx=Math.min(tx-bw/2, W-bw-4), by=PAD.top+6;
@@ -633,7 +654,7 @@ function drawBurndownChart(canvas, { xDates, actual, doneActual, showBuckets = f
     // no room on the right (the chart ends at the latest day) they sit inside the plot instead, and a
     // band too thin or too close to the Remaining line's numbers goes unnamed there.
     const lastK = actual.length - 1, lastX = xAt(actual[lastK].dayIndex), TAG_H = 18, STEP = TAG_H + 2;
-    ctx.font = '600 11px -apple-system,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = `600 11px ${C.font}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     const tags = [];
     layers.forEach((l, li) => {
       const v = l.at(actual[lastK]);
@@ -675,6 +696,16 @@ function drawBurndownChart(canvas, { xDates, actual, doneActual, showBuckets = f
     }
   }
 
+  // In the sheet the remaining work is also a soft area, unless its statuses fill it already
+  if (C.round && actual.length >= 2 && !(showBuckets && layers.length)) {
+    const fill = ctx.createLinearGradient(0, PAD.top, 0, PAD.top + CH);
+    fill.addColorStop(0, C.remain); fill.addColorStop(1, C.bg);
+    ctx.beginPath(); ctx.moveTo(xAt(actual[0].dayIndex), PAD.top + CH);
+    for (const p of actual) ctx.lineTo(xAt(p.dayIndex), yAt(p.value));
+    ctx.lineTo(xAt(actual[actual.length - 1].dayIndex), PAD.top + CH); ctx.closePath();
+    ctx.globalAlpha = 0.16; ctx.fillStyle = fill; ctx.fill(); ctx.globalAlpha = 1;
+  }
+
   // ── Done line ─────────────────────────────────────────────────────────────────
   if (doneActual && doneActual.length >= 1) {
     ctx.strokeStyle=C.done; ctx.lineWidth=2; ctx.lineJoin='round';
@@ -684,7 +715,7 @@ function drawBurndownChart(canvas, { xDates, actual, doneActual, showBuckets = f
     doneActual.forEach(p => {
       const x=xAt(p.dayIndex), y=yAt(p.value);
       ctx.fillStyle=C.done; ctx.beginPath(); ctx.arc(x,y,4,0,Math.PI*2); ctx.fill();
-      ctx.fillStyle=C.done; ctx.font='bold 10px -apple-system,sans-serif';
+      ctx.fillStyle=C.done; ctx.font=`bold 10px ${C.font}`;
       ctx.textAlign='center'; ctx.textBaseline='top';
       ctx.fillText(fmt(p.value), x, y+7);
     });
@@ -697,7 +728,7 @@ function drawBurndownChart(canvas, { xDates, actual, doneActual, showBuckets = f
 
     // Scope and ⇄ pills describe the segment that ends at a point, so they sit below that segment's
     // midpoint; burned points live in the day strip.
-    ctx.font = 'bold 9px -apple-system,sans-serif';
+    ctx.font = `bold 9px ${C.font}`;
     const pillRects = actual.map((p, k) => {
       if (k === 0 || !STATUS_COLOR[p.status] || !p.statusText) return null;
       const a = actual[k - 1];
@@ -711,7 +742,7 @@ function drawBurndownChart(canvas, { xDates, actual, doneActual, showBuckets = f
     }
 
     // Solid through finished days, dashed into today's live point
-    ctx.strokeStyle=C.remain; ctx.lineWidth=2.5; ctx.lineJoin='round';
+    ctx.strokeStyle=C.remain; ctx.lineWidth=C.round ? 3 : 2.5; ctx.lineJoin='round'; ctx.lineCap = C.round ? 'round' : 'butt';
     const locked = actual.filter(p => !p.live);
     ctx.beginPath(); locked.forEach((p,i) => i===0 ? ctx.moveTo(xAt(p.dayIndex),yAt(p.value)) : ctx.lineTo(xAt(p.dayIndex),yAt(p.value)));
     ctx.stroke();
@@ -733,22 +764,23 @@ function drawBurndownChart(canvas, { xDates, actual, doneActual, showBuckets = f
       }
       if (p.live) {
         // Right of the dot: it sits close to today's locked point, whose labels are centred
-        ctx.font='bold 11px -apple-system,sans-serif';
+        ctx.font=`bold 11px ${C.font}`;
         ctx.fillStyle=C.label; ctx.textAlign='left'; ctx.textBaseline='middle';
         ctx.fillText(fmt(p.value), x + 9, y);
         const vw = ctx.measureText(fmt(p.value)).width;
-        ctx.fillStyle=C.muted; ctx.font='9px -apple-system,sans-serif';
+        ctx.fillStyle=C.muted; ctx.font=`9px ${C.font}`;
         ctx.fillText('now', x + 13 + vw, y);
         continue;
       }
-      const nearTop = p.value > top * 0.82;
+      const atAxis = C.round && x < PAD.left + 12;   // beside the scale's own numbers, not over them
+      const nearTop = !C.round && p.value > top * 0.82;   // the sheet's scale leaves room above every point
       const dir  = nearTop ? 1 : -1;
       const base = nearTop ? 'top' : 'bottom';
       const vOff = nearTop ? y+9 : y-9;
-      ctx.font='bold 11px -apple-system,sans-serif';
-      ctx.fillStyle=C.label; ctx.textAlign='center'; ctx.textBaseline=base;
+      ctx.font=`bold 11px ${C.font}`;
+      ctx.fillStyle=C.label; ctx.textAlign=atAxis ? 'left' : 'center'; ctx.textBaseline=base;
       ctx.fillText(fmt(p.value), x, vOff);
-      ctx.fillStyle=C.muted; ctx.font='9px -apple-system,sans-serif';
+      ctx.fillStyle=C.muted; ctx.font=`9px ${C.font}`;
       ctx.fillText(`/ ${fmt(p.total)}`, x, vOff+dir*14);
     }
 
@@ -756,11 +788,13 @@ function drawBurndownChart(canvas, { xDates, actual, doneActual, showBuckets = f
       if (!pr) continue;
       const { rx, rectY, pw, ph, color, text } = pr;
       ctx.globalAlpha = C.pillFillAlpha; ctx.fillStyle = color;
-      ctx.beginPath(); ctx.roundRect(rx, rectY, pw, ph, 4); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(rx, rectY, pw, ph, C.round ? ph / 2 : 4); ctx.fill();
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = color; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.roundRect(rx, rectY, pw, ph, 4); ctx.stroke();
-      ctx.fillStyle = color; ctx.font = 'bold 9px -apple-system,sans-serif';
+      if (!C.round) {
+        ctx.strokeStyle = color; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.roundRect(rx, rectY, pw, ph, 4); ctx.stroke();
+      }
+      ctx.fillStyle = color; ctx.font = `bold 9px ${C.font}`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(text, rx + pw / 2, rectY + ph / 2);
       pills.push({ x0: rx, x1: rx + pw, y0: rectY, y1: rectY + ph, k: pr.k });
@@ -774,7 +808,7 @@ function drawBurndownChart(canvas, { xDates, actual, doneActual, showBuckets = f
     for (const c of cells) {
       const x0 = xAt(c.a) + 2, w = Math.max(xAt(c.b) - xAt(c.a) - 4, 6);
       const sel = c.k === selected, hov = c.k === hover;
-      ctx.beginPath(); ctx.roundRect(x0, y0, w, h, 4);
+      ctx.beginPath(); ctx.roundRect(x0, y0, w, h, C.radius);
       if (c.empty) {
         ctx.setLineDash([3,3]); ctx.strokeStyle = C.axes; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
       } else {
@@ -783,10 +817,10 @@ function drawBurndownChart(canvas, { xDates, actual, doneActual, showBuckets = f
       }
       ctx.save();
       ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.clip();
-      ctx.font = '10px -apple-system,sans-serif'; ctx.fillStyle = C.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.font = `10px ${C.font}`; ctx.fillStyle = C.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
       ctx.fillText(c.label, x0 + 6, y0 + 5);
       if (!c.empty) {
-        ctx.font = 'bold 11px ui-monospace, Consolas, monospace'; ctx.textBaseline = 'bottom'; ctx.textAlign = 'left';
+        ctx.font = `bold 11px ${C.mono}`; ctx.textBaseline = 'bottom'; ctx.textAlign = 'left';
         const b = c.burned ?? 0;
         if (Math.abs(b) > 0.001) { ctx.fillStyle = b > 0 ? C.burned : C.reopened; ctx.fillText(`${b > 0 ? '−' : '+'}${fmt(Math.abs(b))}`, x0 + 6, y0 + h - 5); }
         else { ctx.fillStyle = C.muted; ctx.fillText('—', x0 + 6, y0 + h - 5); }
@@ -1260,7 +1294,6 @@ function ensureFlowStyles() {
     .flow-stat { flex:1; min-width:120px; padding:10px 12px; border-radius:8px; background:var(--bg); border:1px solid var(--border); }
     [data-theme="light"] .flow-stat { background:#fff; border-color:#e2e2ee; }
     .flow-stat .v { font-size:20px; font-weight:800; color:var(--text); line-height:1.1; }
-    [data-theme="light"] .flow-stat .v { color:var(--bg); }
     .flow-stat .l { font-size:10px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); margin-top:3px; }
     .flow-stat.warn .v { color:#fb923c; }
     .flow-heading { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:4px 0 8px; }
@@ -1280,7 +1313,7 @@ function ensureFlowStyles() {
 /** Stacked-area cumulative flow chart (story points per status over time). */
 function drawCFD(canvas, { dates, series, maxY }) {
   const C = getChartColors();
-  const W = Math.min(canvas.parentElement.clientWidth || 800, 800), H = 300, dpr = window.devicePixelRatio || 1;
+  const W = Math.min(canvas.parentElement.clientWidth || 800, CARDS ? 1400 : 800), H = 300, dpr = window.devicePixelRatio || 1;
   canvas.style.width = W+'px'; canvas.style.height = H+'px';
   canvas.width = W*dpr; canvas.height = H*dpr;
   const ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr);
@@ -1300,14 +1333,14 @@ function drawCFD(canvas, { dates, series, maxY }) {
     const y = yAt(v);
     ctx.strokeStyle=C.grid; ctx.lineWidth=1;
     ctx.beginPath(); ctx.moveTo(PAD.left,y); ctx.lineTo(PAD.left+CW,y); ctx.stroke();
-    ctx.fillStyle=C.axis; ctx.font='11px -apple-system,sans-serif';
+    ctx.fillStyle=C.axis; ctx.font=`11px ${C.font}`;
     ctx.textAlign='right'; ctx.textBaseline='middle';
     ctx.fillText(Number.isInteger(v) ? v : v.toFixed(1), PAD.left-8, y);
   }
   const xStep = Math.ceil(38 / (n>1 ? CW/(n-1) : CW));
   for (let i = 0; i < n; i++) {
     if (i % xStep !== 0 && i !== n-1) continue;
-    ctx.fillStyle=C.axis; ctx.font='11px -apple-system,sans-serif';
+    ctx.fillStyle=C.axis; ctx.font=`11px ${C.font}`;
     ctx.textAlign='center'; ctx.textBaseline='top';
     ctx.fillText(dates[i].slice(5), xAt(i), PAD.top+CH+10);
     ctx.strokeStyle=C.axes; ctx.lineWidth=1;
@@ -1355,8 +1388,10 @@ function buildCFDSection(version, dateMap) {
     // Done statuses first so they stack at the bottom of the chart.
     const ordered = [...allStatuses].sort((a,b) =>
       (DEFAULT_DONE.has(a.toLowerCase())?0:1) - (DEFAULT_DONE.has(b.toLowerCase())?0:1));
+    // In the sheet a status has the colour it has in the burndown and in the list
+    const C = getChartColors(), own = CARDS ? new Map(statusLayers(dates.map(d => ({ byStatus: statusPoints(dateMap.get(d), new Set()) })), C).map(l => [l.status, l.color])) : null;
     const series = ordered.map((st, idx) => ({
-      status: st, color: CFD_PALETTE[idx % CFD_PALETTE.length],
+      status: st, color: !own ? CFD_PALETTE[idx % CFD_PALETTE.length] : /^resolved$/i.test(st) ? C.done : own.get(st),
       values: dates.map(d => { const row = (dateMap.get(d)||[]).find(x => x.status === st); return row ? (parseFloat(row.point)||0) : 0; }),
     })).filter(s => s.values.some(v => v > 0));   // drop statuses with no points in range
     const maxY = Math.max(...dates.map(d => sumPts(dateMap.get(d)||[])), 1);
@@ -2342,6 +2377,8 @@ function initImportPanel() {
 // ─── Sync progress bar ───────────────────────────────────────────────────────
 
 let isSyncing = false;
+let syncEnded = null;   // how the last sync asked for here ended: 'ok' or 'error'
+let syncPolls = 0;
 let syncSavedCount = 0;
 
 function showProgressBar() {
@@ -2401,7 +2438,11 @@ if (EMBEDDED) {
   const btn = document.getElementById('btn-close-embedded');
   btn.hidden = false;
   btn.addEventListener('click', closeDrawer);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const menu = document.querySelector('.chart-menu[open]');   // an open menu goes first
+    if (menu) { menu.open = false; menu.querySelector('summary').focus(); } else closeDrawer();
+  });
 }
 
 // ── Drawer: the version of the list it was opened from ───────────────────────
@@ -2413,9 +2454,19 @@ if (EMBEDDED) {
 // be resolved the drawer falls back to the current sprint, as before.
 const EMBED_PARAMS = new URLSearchParams(location.search);
 const PLAN_KEY = '__blm_burndown_plan';   // { [versionId]: { start, end } }
+// The Cards sheet is loaded before it is opened (quick-settings-host.js). Until then it only draws: following a new
+// version and fetching its history wait for `opened`. A kept sheet that is shown again has followed today's
+// snapshots, but not the time of day.
+let markOpened;
+const opened = CARDS ? new Promise(r => { markOpened = r; }) : Promise.resolve();
+if (CARDS) window.addEventListener('message', e => {
+  if (e.source !== window.parent || e.data?.type !== 'blm-drawer-open') return;
+  markOpened();
+  if (renderedAt && Date.now() - renderedAt > 60_000) renderAll();
+});
 let embeddedTarget = null;                // { project, version } once resolved
 let embeddedPlan = null;
-let embeddedResolved = false;
+let embeddedReady = null;                 // the one lookup of it, under way or done
 
 async function fetchVersionById(id) {
   const res = await fetch(`${BACKLOG_URL}/api/v3/versions/${encodeURIComponent(id)}`,
@@ -2424,14 +2475,42 @@ async function fetchVersionById(id) {
   return res.json();
 }
 
-async function resolveEmbeddedTarget() {
-  if (embeddedResolved) return embeddedTarget;
-  embeddedResolved = true;
+const TARGETS_KEY = 'blm-burndown-targets';   // localStorage: what each list turned out to be about, so the next time needs no request
+const targetKey = JSON.stringify(['project', 'title', 'versions'].map(k => EMBED_PARAMS.get(k) ?? ''));
+const keptTargets = () => { try { return JSON.parse(localStorage.getItem(TARGETS_KEY)) ?? {}; } catch { return {}; } };
+
+const resolveEmbeddedTarget = () => embeddedReady ??= lookUpEmbeddedTarget();
+async function lookUpEmbeddedTarget() {
+  const kept = keptTargets()[targetKey], found = findEmbeddedTarget().then(t => {
+    if (t) try { localStorage.setItem(TARGETS_KEY, JSON.stringify(Object.fromEntries([[targetKey, t], ...Object.entries(keptTargets()).filter(([k]) => k !== targetKey)].slice(0, 20)))); } catch { /* storage blocked */ }
+    return t;
+  });
+  if (kept) found.then(t => { if (t && JSON.stringify(t) !== JSON.stringify(kept)) { embeddedTarget = t; renderAll(); } });   // renamed, or other dates since
+  embeddedTarget = kept ?? await found;
+  if (!embeddedTarget) return null;
+  const { version } = embeddedTarget;
+  embeddedPlan = ((await chrome.storage.local.get(PLAN_KEY))[PLAN_KEY] ?? {})[version.id] ?? null;
+  // Plans made by the old default started on the Monday after the version's planning Friday,
+  // so the drawer showed other dates than the page.  Move those to the version's own start
+  // (the planning day is then hidden by "Hide first day", as on the page); a hand-picked start stays.
+  if (embeddedPlan && version.startDate && embeddedPlan.start !== version.startDate
+      && embeddedPlan.start === addDays(version.startDate, (8 - new Date(version.startDate + 'T12:00:00Z').getUTCDay()) % 7 || 7)) {
+    await saveEmbeddedPlan(version.startDate, embeddedPlan.end);
+  }
+  return embeddedTarget;
+}
+
+/** { project, version } of the list the drawer was opened from, asked from OpenProject; null when it can't be told. */
+async function findEmbeddedTarget() {
   const ident = EMBED_PARAMS.get('project');
   const title = (EMBED_PARAMS.get('title') ?? '').trim().toLowerCase();
   const ids   = (EMBED_PARAMS.get('versions') ?? '').split(',').filter(Boolean);
   if (!ident && !ids.length) return null;
+  const step = text => { const el = document.getElementById('loading-text'); if (el) el.textContent = text; };
   try {
+    step('Finding the sprint of this list…');
+    // Both at once: OpenProject takes the identifier for the id
+    const early = ident ? fetchAllVersions(encodeURIComponent(ident)).catch(() => null) : null;
     const projects = await fetchActiveProjects();
     let project = ident ? projects.find(p => p.identifier === ident) : null;
     if (!project && ids.length) {   // a cross-project list: the filtered version knows its project
@@ -2439,22 +2518,14 @@ async function resolveEmbeddedTarget() {
       project = projects.find(p => String(p.id) === owner);
     }
     if (!project) return null;
-    const versions = await fetchAllVersions(project.id);
+    const versions = (project.identifier === ident && await early) || await fetchAllVersions(project.id);
+    step('Reading its days…');
     const version = versions.find(v => ids.includes(String(v.id)))
       ?? versions.find(v => v.name.toLowerCase() === title)
       ?? versions.filter(v => title.includes(v.name.toLowerCase())).sort((a, b) => b.name.length - a.name.length)[0];
     if (!version) return null;
-    embeddedTarget = { project, version };
-    embeddedPlan = ((await chrome.storage.local.get(PLAN_KEY))[PLAN_KEY] ?? {})[version.id] ?? null;
-    // Plans made by the old default started on the Monday after the version's planning Friday,
-    // so the drawer showed other dates than the page.  Move those to the version's own start
-    // (the planning day is then hidden by "Hide first day", as on the page); a hand-picked start stays.
-    if (embeddedPlan && version.startDate && embeddedPlan.start !== version.startDate
-        && embeddedPlan.start === addDays(version.startDate, (8 - new Date(version.startDate + 'T12:00:00Z').getUTCDay()) % 7 || 7)) {
-      await saveEmbeddedPlan(version.startDate, embeddedPlan.end);
-    }
-  } catch { embeddedTarget = null; }
-  return embeddedTarget;
+    return { project: { id: project.id, name: project.name }, version: { id: version.id, name: version.name, startDate: version.startDate ?? null, endDate: version.endDate ?? null } };
+  } catch { return null; }
 }
 
 async function saveEmbeddedPlan(start, end) {
@@ -2465,13 +2536,39 @@ async function saveEmbeddedPlan(start, end) {
 }
 
 let embeddedSyncTried = false;
+/** How far the empty chart's version is: the background counts the stories whose history it has read. */
+function paintFetching(progress) {
+  const box = document.querySelector('#no-data .fetching');
+  if (!box) return;
+  const { version } = box.dataset, mine = progress && sameVersion(progress.version, version) && progress.total;
+  const [title, bar, count] = box.children, fill = bar.firstElementChild;
+  const say = !mine ? `Fetching the stories of ${version}` : progress.done < progress.total ? `Reading the history of ${version}` : 'Drawing the chart';
+  if (title.textContent !== say) title.textContent = say;
+  fill.classList.toggle('indeterminate', !mine);
+  fill.style.width = mine ? `${progress.done / progress.total * 100}%` : '';
+  count.textContent = mine ? `${progress.done} of ${progress.total} stories` : 'Only the first time. After that the chart is there at once.';
+  if (mine) { bar.setAttribute('aria-valuemax', progress.total); bar.setAttribute('aria-valuenow', progress.done); }
+  else bar.removeAttribute('aria-valuenow');
+}
 /** What the empty chart means while the shown version's history is still being fetched. */
 async function emptyVersionNote(noData, name) {
   const syncOn = (await chrome.storage.local.get('__blm_sync_burndown')).__blm_sync_burndown ?? true;
+  if (syncOn && syncEnded) {
+    const again = document.createElement('button');
+    again.type = 'button';
+    again.textContent = 'Try again';
+    again.addEventListener('click', () => { triggerSync(); emptyVersionNote(noData, name); });
+    noData.replaceChildren(syncEnded === 'ok' ? `OpenProject has no stories in ${name} yet.` : `The stories of ${name} could not be fetched from OpenProject.`, document.createElement('br'), again);
+    return;
+  }
   if (syncOn) {
-    const spin = document.createElement('span'); spin.className = 'spinner'; spin.setAttribute('aria-hidden', 'true');
-    noData.setAttribute('role', 'status');
-    noData.replaceChildren(spin, document.createTextNode(`No data for ${name} yet — fetching it from OpenProject. The chart appears here when it's ready.`));
+    if (noData.querySelector('.fetching')?.dataset.version === name) return;   // under way: keep the bar where it is
+    noData.innerHTML = `<span class="fetching"><strong role="status"></strong><span class="sync-progress-track" role="progressbar" aria-valuemin="0"><span class="sync-progress-fill"></span></span><span class="fetching-count"></span></span>`;
+    noData.firstChild.dataset.version = name;
+    noData.querySelector('[role="progressbar"]').setAttribute('aria-label', `Fetching ${name}`);
+    paintFetching(null);
+    const { __blm_sync_meta: meta, __blm_fetch_progress: now } = await chrome.storage.local.get(['__blm_sync_meta', '__blm_fetch_progress']);
+    if (meta?.status === 'syncing' && now) paintFetching(now);   // it was already on its way
     return;
   }
   // The background fetches nothing while "Burndown sync" is off, so the chart can never fill
@@ -2547,6 +2644,7 @@ async function autoTrackCurrentVersion(tracked) {
     }
     return tracked;
   }
+  await opened;
   try {
     const project = embeddedTarget?.project ?? (await fetchActiveProjects()).find(p => p.name === mainViewProject);
     if (!project) return tracked;
@@ -2568,6 +2666,7 @@ async function autoTrackCurrentVersion(tracked) {
   } catch { return tracked; }
 }
 
+let renderedAt = 0;
 async function renderAll() {
   const output  = document.getElementById('output');
   const noData  = document.getElementById('no-data');
@@ -2637,6 +2736,8 @@ async function renderAll() {
   }
 
   // Rebuild data sections
+  output.classList.toggle('first', !renderedAt);   // only the first time do they arrive one by one (viewer-cards.css)
+  renderedAt = Date.now();
   output.innerHTML = '';
   sectionUpdaters      = [];
   sectionCanvasGetters = [];
@@ -2649,7 +2750,7 @@ async function renderAll() {
   if (showMainOnly && !snapshots.some(s => sameVersion(s.backlogVersion, mainVer))) {
     emptyVersionNote(noData, mainVer);
     noData.style.display = 'block';
-    if (!embeddedSyncTried && (all.__blm_sync_burndown ?? true)) { embeddedSyncTried = true; triggerSync(); }
+    if (!embeddedSyncTried && (all.__blm_sync_burndown ?? true)) { embeddedSyncTried = true; opened.then(triggerSync); }
     return;
   }
   if (!snapshots.length) { noData.style.display='block'; return; }
@@ -2898,9 +2999,11 @@ function showCopyPreview(dataUrl) {
 function showToast(message, type = 'success') {
   const t = document.getElementById('toast');
   t.textContent = message;
-  t.style.background  = type === 'sync' ? '#1a2535' : '#1e302a';
-  t.style.borderColor = type === 'sync' ? 'var(--accent)' : 'var(--green-soft)';
-  t.style.color       = type === 'sync' ? 'var(--accent)' : 'var(--green-soft)';
+  if (!CARDS) {   // viewer-cards.css has its own
+    t.style.background  = type === 'sync' ? '#1a2535' : '#1e302a';
+    t.style.borderColor = type === 'sync' ? 'var(--accent)' : 'var(--green-soft)';
+    t.style.color       = type === 'sync' ? 'var(--accent)' : 'var(--green-soft)';
+  }
   t.classList.add('show');
   clearTimeout(t._timer);
   t._timer = setTimeout(() => t.classList.remove('show'), 3000);
@@ -3270,9 +3373,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
         if (chip.dataset.lookback === version) paintLookBack(chip, newValue);
       continue;
     }
-    if (key === '__blm_fetch_progress' && isSyncing && newValue) {
+    if (key === '__blm_fetch_progress' && newValue) {
+      syncPolls = 0;   // it moves: no reason to give up on it
+      paintFetching(newValue);
       const { done, total, version } = newValue;
-      setProgressFill(done, total, `${version}: fetching activities ${done} / ${total}`);
+      if (isSyncing && total) setProgressFill(done, total, `${version}: fetching activities ${done} / ${total}`);
     }
     // Today's snapshot or burn detail changed (hourly sync, or the detail panel fetching today's
     // stories): redraw so the chart and the open detail show the same numbers.
@@ -3309,26 +3414,30 @@ function triggerSync() {
   const btn = document.getElementById('btn-sync-now');
   if (btn) { btn.disabled = true; btn.textContent = '↻ Syncing…'; }
   showProgressBar();
+  syncEnded = null;
+  syncPolls = 0;
+  const since = new Date().toISOString();
 
-  try { chrome.runtime.sendMessage({ type: 'sync-now' }); } catch { /* sw may be asleep */ }
+  try { chrome.runtime.sendMessage({ type: 'sync-now', versionId: embeddedTarget?.version.id }); } catch { /* sw may be asleep */ }
 
-  let polls = 0;
   const timer = setInterval(async () => {
-    polls++;
-    const data = await chrome.storage.local.get('__blm_sync_meta');
-    const meta = data['__blm_sync_meta'];
-    if (meta?.status === 'ok' || meta?.status === 'error' || polls >= 120) {
+    syncPolls++;
+    const { __blm_sync_meta: meta, __blm_sync_burndown: on } = await chrome.storage.local.get(['__blm_sync_meta', '__blm_sync_burndown']);
+    // The end of this sync, not what the one before it left there (switched off, nothing new is written)
+    const ended = (meta?.status === 'ok' || meta?.status === 'error') && (on === false || meta.lastSync >= since);
+    if (ended || syncPolls >= 120) {
       clearInterval(timer);
+      syncEnded = ended && meta.status === 'ok' && !meta.errors ? 'ok' : 'error';
       if (btn) { btn.disabled = false; btn.textContent = '↻ Sync Now'; }
       const saved = syncSavedCount;
       hideProgressBar();
-      if (meta?.status === 'ok') {
-        showToast(saved ? `✓ Synced · ${saved} new snapshot${saved !== 1 ? 's' : ''}` : '✓ Already up to date');
+      if (ended && meta.status === 'ok') {
+        showToast(meta.errors ? '⚠ Some stories could not be fetched' : saved ? `✓ Synced · ${saved} new snapshot${saved !== 1 ? 's' : ''}` : '✓ Already up to date');
         await renderAll();
-      } else if (meta?.status === 'error') {
+      } else if (ended) {
         showToast(meta.error === 'not-authenticated' ? '⚠ Not logged in to backlog' : `⚠ ${meta.error}`);
         await renderAll();
-      }
+      } else await renderAll();   // gave up waiting: say so where the chart would be
     }
   }, 500);
 }
@@ -3419,7 +3528,7 @@ const mainViewReady = new Promise(r => { markMainViewReady = r; });
   if (picked) chrome.storage.local.set({ [MAIN_VIEW_LAST_KEY]: picked });
   const changed = picked !== mainViewProject;
   mainViewProject = picked;
-  if (guess && changed) { autoTrackTried = false; renderAll(); }   // track the right project's sprint
+  if (guess && changed && !await resolveEmbeddedTarget()) { autoTrackTried = false; renderAll(); }   // track the right project's sprint
   markMainViewReady();
 
   const refreshTitle = () => { chk.title = mainViewProject ? `Show only ${currentMainViewVersion()}` : 'Show only the current sprint'; };
@@ -3443,7 +3552,8 @@ const mainViewReady = new Promise(r => { markMainViewReady = r; });
 })();
 
 initImportPanel();
-mainViewReady.then(() => renderAll()).then(async () => {
+// The drawer knows its version from the list it was opened over; only without one does it wait for the user's projects.
+(EMBEDDED ? resolveEmbeddedTarget() : Promise.resolve(null)).then(t => t ?? mainViewReady).then(() => renderAll()).then(async () => {
   // Handle copy request set by popup before this tab existed (onChanged won't fire for pre-existing keys)
   const stored = await chrome.storage.local.get('__blm_copy_req');
   if (stored.__blm_copy_req) {
