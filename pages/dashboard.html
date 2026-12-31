@@ -194,14 +194,14 @@
         </li>
         <li class="feature" data-key="__blm_fixed_version" data-default="true" id="feat-fixed">
           <label class="name" for="f-fixed">Ask for Fixed in version</label>
-          <p class="desc">When a Bug, or a work package related to a Bug, moves to Resolved and its Fixed in version doesn't list the sprint's release yet, asks for it with the release added, and saves it with the status. The release goes up by one each sprint (A and B halves of the month), counted from the sprint below.</p>
+          <p class="desc">When a Bug or User story, or a work package related to a Bug, moves to Resolved and its Fixed in version doesn't list the sprint's release yet, asks for it with the release added, and saves it with the status. The release goes up by one each sprint (A and B halves of the month), counted from the sprint below.</p>
           <div class="control"><input type="checkbox" class="switch" id="f-fixed" /></div>
           <div class="meta"><span class="scope">Status changes · writes Fixed in version</span></div>
           <div class="cfg">
             <label class="fld">Sprint <input type="text" class="ctrl" id="fx-sprint" placeholder="26.10.B" spellcheck="false" /></label>
             <label class="fld">ships release <input type="text" class="ctrl" id="fx-version" placeholder="2.47" spellcheck="false" inputmode="decimal" /></label>
-            <label class="fld fld-wide">Types <input type="text" class="ctrl" id="fx-types" placeholder="Bug" spellcheck="false" /></label>
-            <label class="chk"><input type="checkbox" id="fx-related" /> Also work packages related to one of these types</label>
+            <label class="fld fld-wide">Types <input type="text" class="ctrl" id="fx-types" placeholder="Bug, User story" spellcheck="false" /></label>
+            <label class="chk"><input type="checkbox" id="fx-related" /> Also work packages related to one of these types, User story aside</label>
             <span class="status" id="fx-status" aria-live="polite"></span>
           </div>
         </li>
@@ -280,7 +280,7 @@
               <option value="ios" data-scope="Work packages"
                 data-desc="Experimental. The work-package page and split view as iOS grouped lists: a large title, status and type capsules, fields in rounded cards with the label left and the value right, empty fields behind a &quot;Show N empty fields&quot; link, the tabs as a segmented control and activity as cards.">iOS</option>
               <option value="none" data-scope="Nothing restyled"
-                data-desc="OpenProject's own look. Other features on this page keep working.">OpenProject</option>
+                data-desc="OpenProject's own look, on our fast pages (see Speed below). Other features on this page keep working.">OpenProject</option>
             </select>
           </div>
           <div class="meta"><span class="scope" id="skin-scope"></span></div>
@@ -369,7 +369,7 @@
           <label class="name" for="f-fast">Fast pages</label>
           <p class="desc">Work packages and Backlogs open without OpenProject's own scripts: same look, much lighter. Tools we don't have, such as the filter and Gantt, open OpenProject's own page. Turn off to always use OpenProject's own pages. Open tabs reload when you switch.</p>
           <div class="control"><input type="checkbox" class="switch" id="f-fast" /></div>
-          <div class="meta"><span class="scope">Work packages · Backlogs · Jira style</span></div>
+          <div class="meta"><span class="scope">Work packages · Backlogs · Jira style and OpenProject</span></div>
         </li>
         <li class="feature" data-key="__blm_ios_smooth_hover" data-default="true">
           <label class="name" for="f-smooth">Smooth hover</label>

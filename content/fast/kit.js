@@ -29,6 +29,22 @@ export const send = (method, path, body) => fetch(path, {
   method, credentials: 'include', headers: { ...HAL, 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
 }).then(answer);
 
+/** A status change, sent by progress-hook.js: it asks about open subtasks and the release first, and sets 100 %. */
+export function sendStatus(id, href) {
+  const reqId = `fast${Date.now()}-${id}`;
+  return new Promise((done, fail) => {
+    const hear = e => {
+      if (e.source !== window || e.data?.source !== 'blm-progress-hook' || e.data.reqId !== reqId) return;
+      removeEventListener('message', hear);
+      if (e.data.ok) done(); else fail(new Error(e.data.message || `HTTP ${e.data.status}`));
+    };
+    addEventListener('message', hear);
+    postMessage({ source: 'blm-jira-skin', type: 'write-wp', reqId, id: String(id), field: 'status', href }, location.origin);
+  });
+}
+/** Whether jira-skin.js dresses the page; without it the page is OpenProject's own look, and status and people are picked here. */
+export const jira = () => document.documentElement.classList.contains('blm-jira');
+
 const kept = new Map();
 /** A GET whose answer stays for as long as the page does. A failed one is asked again. */
 export function once(path) {

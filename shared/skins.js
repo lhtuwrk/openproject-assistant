@@ -6,7 +6,7 @@
 export const SKINS = { jira: '__blm_jira_skin', ui2: '__blm_ui2', ios: '__blm_ios' };
 export const SKIN_KEYS = Object.values(SKINS);
 export const CARDS_KEY = '__blm_native';
-export const FAST_KEY = '__blm_jira_fast';   // Jira style: our own work-package pages in the same look (content/fast/); on unless false
+export const FAST_KEY = '__blm_jira_fast';   // Jira style and OpenProject's own look: our own pages that look the same (content/fast/); on unless false
 const DEFAULTS = { __blm_jira_skin: true, __blm_ui2: false, __blm_ios: false };
 
 /** 'cards' | 'ios' | 'ui2' | 'jira' | 'none' from stored flags (missing keys use the defaults). */

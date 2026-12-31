@@ -84,7 +84,7 @@ async function initLab() {
 
 // Keep in step with FIXED_CFG_DEFAULTS in content/progress-hook-relay.js.
 const FIXED_KEY      = '__blm_fixed_version_cfg';
-const FIXED_DEFAULTS = { sprint: '26.10.B', version: '2.47', types: 'Bug', related: true };
+const FIXED_DEFAULTS = { sprint: '26.10.B', version: '2.47', types: 'Bug, User story', related: true };
 const SPRINT_RE      = /^(\d{4}|\d{2})\.(0?[1-9]|1[0-2])\.[ABC]$/i;
 const RELEASE_RE     = /^\d+\.\d+$/;
 
@@ -108,6 +108,7 @@ async function initFixedVersion() {
       version: el.version.value.trim(),
       types:   el.types.value.split(',').map(s => s.trim()).filter(Boolean).join(', '),
       related: el.related.checked,
+      v: 2,   // see migrateFixedTypes() in background.js
     };
     const badSprint  = !SPRINT_RE.test(cfg.sprint);
     const badRelease = !RELEASE_RE.test(cfg.version);

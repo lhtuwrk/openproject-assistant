@@ -1,7 +1,7 @@
-// boot.js — the fast pages of the Jira style (Settings → Appearance → Fast pages, __blm_jira_fast).
+// boot.js — the fast pages of the Jira style and of OpenProject's own look (Settings → Appearance → Fast pages, __blm_jira_fast).
 //
 // Registered by background.js on the whole backlog host, before the other scripts, only while Jira
-// style and that switch are on. On the pages we have our own version of (ROUTE) it stops OpenProject's
+// style or OpenProject's own look (skin "none") is chosen and that switch is on. On the pages we have our own version of (ROUTE) it stops OpenProject's
 // page before any of its scripts run and hands over to app.js, which draws the same page, with the same
 // class names and OpenProject's own style sheets, without its Angular app. jira-skin.js, content.js and
 // the others then work on it as they do on the original, so it looks and behaves the same.

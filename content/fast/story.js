@@ -3,9 +3,10 @@
 // jira-skin.js adds the child work items, the file cards, the activity filter and the sidebar of the
 // full page to it, as it does on the original.
 
-import { $, esc, clean, idOf, icon, get, send, once, put, when, longDay, hours, face, cfg, toast, today } from './kit.js';
-import { field, nameOf, schemaOf, loadSchema, writable, readHours, isoHours } from './fields.js';
+import { $, esc, clean, idOf, icon, get, send, once, put, when, longDay, hours, face, cfg, toast, today, jira } from './kit.js';
+import { field, nameOf, schemaOf, loadSchema, choices, writable, readHours, isoHours } from './fields.js';
 import { createButton } from './list.js';
+import { showMenu } from './shell.js';
 
 let app = null;            // what app.js lends us: wps, go(), url(), write()…
 let host = null, id = null, tab = null, full = false;   // where the story shown is, and which
@@ -39,7 +40,7 @@ const splitHtml = `<op-wp-split-view><div class="work-packages--details loading-
 const fullHtml = `<openproject-base id="blm-fast-full"><div class="openproject-base--ui-view"><ui-view><work-packages-base><div class="work-packages-page--ui-view"><ui-view><wp-full-view-entry class="work-packages-page--ui-view"><div class="work-packages--show-view">
   <wp-breadcrumb data-part="parent"></wp-breadcrumb>
   <div class="toolbar-container"><div id="toolbar"><div class="wp-show--header-container"><op-back-button><button type="button" class="op-back-button button hide-when-print work-packages-back-button op-back-button_mobile-limited-width" title="Back" data-back>${icon('op-back-button--icon button--icon icon-back-up')}</button></op-back-button><div class="subject-header"><wp-subject>${subjectRow}</wp-subject></div></div><ul id="toolbar-items" class="toolbar-items hide-when-print"><li class="toolbar-item hidden-for-mobile">${createButton}</li><li class="toolbar-item" data-part="watch"></li><li class="toolbar-item hidden-for-mobile"><button type="button" class="button toolbar-icon" id="work-packages-zen-mode-toggle-button" title="Activate zen mode">${icon('icon-zen-mode button--icon')}</button></li><li id="action-show-more-dropdown-menu" class="toolbar-item action_menu_main"><button type="button" class="button dropdown-relative toolbar-icon" title="More" data-more>${icon('button--icon icon-show-more')}</button></li></ul></div></div>
-  <div class="work-packages-full-view--split-container"><div class="work-packages-full-view--split-left"><div class="work-packages--panel-inner">${singleView}</div></div><div class="work-packages-full-view--split-right work-packages-tab-view--overflow"><div class="work-packages--panel-inner"><op-wp-tabs data-part="tabs"></op-wp-tabs><div class="tabcontent" data-part="pane"></div></div></div></div>
+  <div class="work-packages-full-view--split-container"><div class="work-packages-full-view--split-left"><div class="work-packages--panel-inner">${singleView}</div></div><div class="work-packages-full-view--split-right work-packages-tab-view--overflow"><div class="work-packages--panel-inner"><op-wp-tabs data-part="tabs"></op-wp-tabs><div class="tabcontent" data-part="pane"></div></div>${resizer.replace('work-packages--details--resizer', 'work-packages-full-view--resizer')}</div></div>
 </div></wp-full-view-entry></ui-view></div></work-packages-base></ui-view></div></openproject-base>`;
 
 const part = name => host?.querySelector(`[data-part="${name}"]`);
@@ -54,7 +55,7 @@ function parentHtml(w) {
   return `<div class="op-wp-breadcrumb -show"><ul class="op-breadcrumb">${inner}</ul></div>`;
 }
 const statusHtml = w => { const s = clean(w._links.status?.title), can = writable(w, 'status'); return `<button type="button" class="op-wp-status-button--button button __hl_background_status_${idOf(w._links.status?.href)}" title="${esc(s)}" aria-label="Edit the status of the work package"${can ? '' : ' disabled'}><span aria-hidden="true" class="op-wp-status-button--text button--text">${esc(s)}</span>${icon('button--icon icon-small icon-pulldown')}</button>`; };
-const infoHtml = w => `<span>#${w.id}</span><span>: </span><span>Created by</span><span>&nbsp;</span><op-user-link class="user-link"><a href="${esc(w._links.author?.href?.replace('/api/v3', '') ?? '#')}" title="Author: ${esc(clean(w._links.author?.title))}">${esc(clean(w._links.author?.title))}</a></op-user-link><span>. </span><span>Last updated on</span><span>&nbsp;</span>${when(w.updatedAt)}<span>.</span>`;
+const infoHtml = w => `<span>#${w.id}</span><span>: </span><span>Created by</span><span>&nbsp;</span><op-user-link class="user-link">${full ? `<a href="${esc(w._links.author?.href?.replace('/api/v3', '') ?? '#')}" title="Author: ${esc(clean(w._links.author?.title))}">${esc(clean(w._links.author?.title))}</a>` : esc(clean(w._links.author?.title))}</op-user-link><span>. </span><span>Last updated on</span><span>&nbsp;</span>${when(w.updatedAt)}<span>.</span>`;
 
 function groupsHtml(w) {
   const s = schemaOf(w), date = s.date ? 'date' : 'combinedDate';
@@ -66,7 +67,7 @@ function groupsHtml(w) {
 
 function tabsHtml(w) {
   const x = more.get(id);
-  const count = { relations: x?.relations?.length ?? 0, watchers: x?.watchers?.length ?? 0, files: x?.files?.length ?? 0 };
+  const count = { relations: (x?.relations?.length ?? 0) + (x?.kids?.length ?? 0), watchers: x?.watchers?.length ?? 0, files: x?.files?.length ?? 0 };
   const shown = TABS.filter(([t]) => !full || t !== 'overview').filter(([t]) => t !== 'watchers' || !w || w._links.watchers || w._links.addWatcher);
   return `<op-scrollable-tabs class="op-work-package-tabs"><div class="op-scrollable-tabs"><div class="op-scrollable-tabs--tab-container"><ul class="op-tab-row">${shown.map(([t, n]) => `<li class="op-tab-row--tab" data-tab-id="${t}"><a role="button" class="op-tab-row--link${t === tab ? ' op-tab-row--link_selected' : ''}" title="${n}" href="${esc(full ? app.url(id, 'full', t) : app.url(id, 'split', t))}"><span>${n}</span>${count[t] ? `<span data-qa-selector="tab-count"> (${count[t]})</span>` : ''}</a></li>`).join('')}</ul></div><ul class="op-scrollable-tabs--actions">${full ? '' : `<li class="tab-icon"><button type="button" class="spot-link work-packages--details-fullscreen-icon" title="Show fullscreen view" data-full>${icon('icon-context icon-no-color icon-to-fullscreen')}</button></li><li class="tab-icon"><button type="button" class="spot-link work-packages--details-close-icon" title="Close details view" data-shut>${icon('icon-context icon-no-color icon-close')}</button></li>`}</ul></div></op-scrollable-tabs>`;
 }
@@ -155,12 +156,21 @@ function filesHtml({ files }, w) {
 
 const RELATION = { relates: 'Related To', duplicates: 'Duplicates', duplicated: 'Duplicated by', blocks: 'Blocks', blocked: 'Blocked by', precedes: 'Precedes', follows: 'Follows', includes: 'Includes', partof: 'Part of', requires: 'Requires', required: 'Required by' };
 let byType = false;
-function relationsHtml({ relations }, w) {
+/** The children as OpenProject lists them; under the Jira style they stand in their own section of the story instead. */
+function childrenHtml(kids, w) {
+  const cols = ['id', 'type', 'subject', 'status'], name = { id: 'ID', type: 'Type', subject: 'Subject', status: 'Status' };
+  const cell = (k, c) => `<td class="wp-table--cell-td ${c}${c === 'subject' ? ' -max' : ''}"><span class="wp-table--cell-container inline-edit--container ${c}">${c === 'id' ? `<span title="${k.id}" class="inline-edit--display-field id -read-only" data-field-name="id"><a href="${esc(app.url(k.id, 'full', 'relations'))}">${k.id}</a></span>` : field(k, c, true)}</span></td>`;
+  const row = k => `<tr tabindex="0" data-work-package-id="${k.id}" class="wp-table--row wp--row wp-row-${k.id} wp-row-${k.id}-table issue">${cols.map(c => cell(k, c)).join('')}<td class="wp-table--cell-td wp-table--context-menu-td hide-when-print"><span class="wp-table--context-menu-span">${k._links.changeParent ? `<a title="Remove child" href="#" class="wp-table-context-menu-icon wp-table-action--unlink" data-unchild="${k.id}">${icon('icon icon-close')}</a>` : ''}</span></td></tr>`;
+  const add = (n, sign, text) => `<button type="button" class="spot-link wp-inline-create--split-link" data-original=".wp-relations--children .wp-inline-create--split-link:nth-of-type(${n})"><span class="spot-icon spot-icon_${sign}"></span><span>${text}</span></button>`;
+  const head = c => `<th class="wp-table--table-header${c === 'subject' ? ' -max' : ''}"><sortheader${c === 'id' ? ' class="active-column"' : ''}><div class="generic-table--sort-header-outer"><span class="generic-table--sort-header"><a id="${c}"${c === 'id' ? ' class="sort asc"' : ''}>${name[c]}</a></span></div></sortheader></th>`;
+  return `<wp-relations-hierarchy><div class="wp-relations-hierarchy-section wp-relations--children"><div class="attributes-group--header"><div class="attributes-group--header-container"><h3 class="attributes-group--header-text">Children</h3></div></div><wp-children-query><wp-embedded-table><div class="work-packages-embedded-view--container loading-indicator--location -hierarchy-disabled -compact-tables"><wp-table class="work-packages-split-view--tabletimeline-content"><div class="work-packages-split-view--tabletimeline-content"><div class="work-packages-tabletimeline--table-side work-package-table--container"><table class="keyboard-accessible-list generic-table work-package-table"><thead class="-sticky"><tr>${cols.map(head).join('')}<th class="wp-table--configuration-modal--trigger wp-table--context-menu-th -short hide-when-print"></th></tr></thead><tbody class="results-tbody work-package--results-tbody">${kids.map(row).join('')}</tbody>${w._links.changeParent ? `<tbody><tr class="wp-inline-create-button-row hide-when-print"><td class="wp-inline-create-button-td" colspan="5">${add(1, 'add', 'Create new child')}${add(2, 'link', 'Add existing child')}</td></tr></tbody>` : ''}</table></div></div></wp-table></div></wp-embedded-table></wp-children-query></div></wp-relations-hierarchy>`;
+}
+function relationsHtml({ relations, kids }, w) {
   if (!relations) return '<p>The relations couldn\'t be read.</p>';
   const rows = [...relations].sort((a, b) => a.id - b.id).map(r => { const mine = idOf(r._links.from.href) === id, o = mine ? r._links.to : r._links.from, kind = mine ? r.type : r.reverseType; return { r, other: app.wps.get(idOf(o.href)), oid: idOf(o.href), title: clean(o.title), label: RELATION[kind] ?? kind }; });
   const groups = Object.entries(Object.groupBy(rows, x => byType ? clean(x.other?._links.type?.title) || '-' : x.label));
   const line = x => `<wp-relation-row><div class="relation-row relation-row-${x.oid} op-focus-within"><div class="relation-row--grid"><div><button type="button" class="relation-row--type" data-original=".relation-row-${x.oid} .relation-row--type"><span class="__hl_inline_type_${idOf(x.other?._links.type?.href)}">${esc(byType ? x.label : clean(x.other?._links.type?.title))}</span></button></div><a class="relation-row--grid-id" href="${esc(app.url(x.oid, 'full', 'relations'))}">#${x.oid}</a><a class="relation-row--grid-subject" aria-label="${esc(`${x.label} ${x.title} (#${x.oid})`)}" href="${esc(app.url(x.oid, 'full', 'relations'))}">${esc(x.other?.subject ?? x.title)}</a><edit-form><op-editable-attribute-field><div class="inline-edit--container status -small"><div tabindex="-1">${x.other && schemaOf(x.other) ? field(x.other, 'status') : ''}</div></div></op-editable-attribute-field></edit-form><div class="relation-row--grid-actions"><button type="button" class="spot-link wp-relations--description-btn${x.r.description ? ' -visible' : ''}" title="${esc(x.r.description || 'Set or update description of this relation')}" data-original=".relation-row-${x.oid} .wp-relations--description-btn">${icon('icon-info1 icon-no-color -padded wp-relations--icon wp-relations--description-icon')}</button>${x.r._links.delete ? `<button type="button" class="spot-link relation-row--remove-btn" title="Remove relation" data-unrelate="${x.r.id}">${icon('icon-remove icon-no-color -padded wp-relations--icon')}</button>` : ''}</div></div></div></wp-relation-row>`;
-  return `<wp-relations-tab><div class="detail-panel-description detail-panel--relations detail-panel--autocomplete-target"><div class="detail-panel-description-content"><wp-relations><div class="loading-indicator--location">${groups.map(([name, l], i) => `<wp-relations-group class="attributes-group"><div class="attributes-group--header"><div class="attributes-group--header-container"><h3 class="attributes-group--header-text relation-group--header">${esc(name)}</h3></div>${i ? '' : `<div class="attributes-group--header-toggle"><button id="wp-relation-group-by-toggle" type="button" class="button -small -transparent -with-icon icon-group-by icon-small hide-when-print" data-bytype><span>${byType ? 'Group by relation type' : 'Group by work package type'}</span></button></div>`}</div><div class="relation-container">${l.map(line).join('')}</div></wp-relations-group>`).join('')}${w._links.addRelation ? `<wp-relations-create><div class="wp-relations-create"><div class="wp-relations-create-button hide-when-print"><div class="grid-block"><div class="grid-content collapse"><button type="button" id="relation--add-relation" class="spot-link wp-inline-create--add-link" data-original="#relation--add-relation"><span class="spot-icon spot-icon_add"></span><span>Create new relation</span></button></div></div></div></div></wp-relations-create>` : ''}</div></wp-relations></div></div></wp-relations-tab>`;
+  return `<wp-relations-tab><div class="detail-panel-description detail-panel--relations detail-panel--autocomplete-target"><div class="detail-panel-description-content"><wp-relations><div class="loading-indicator--location">${groups.length ? '' : '<div class="attributes-group--header"><div class="attributes-group--header-container"><h3 class="attributes-group--header-text">Relations</h3></div></div>'}${groups.map(([name, l], i) => `<wp-relations-group class="attributes-group"><div class="attributes-group--header"><div class="attributes-group--header-container"><h3 class="attributes-group--header-text relation-group--header">${esc(name)}</h3></div>${i ? '' : `<div class="attributes-group--header-toggle"><button id="wp-relation-group-by-toggle" type="button" class="button -small -transparent -with-icon icon-group-by icon-small hide-when-print" data-bytype><span>${byType ? 'Group by relation type' : 'Group by work package type'}</span></button></div>`}</div><div class="relation-container">${l.map(line).join('')}</div></wp-relations-group>`).join('')}${w._links.addRelation ? `<wp-relations-create><div class="wp-relations-create"><div class="wp-relations-create-button hide-when-print"><div class="grid-block"><div class="grid-content collapse"><button type="button" id="relation--add-relation" class="spot-link wp-inline-create--add-link" data-original="#relation--add-relation"><span class="spot-icon spot-icon_add"></span><span>Create new relation</span></button></div></div></div></div></wp-relations-create>` : ''}${kids && !jira() ? childrenHtml(kids.map(k => app.wps.get(k)).filter(Boolean), w) : ''}</div></wp-relations></div></div></wp-relations-tab>`;
 }
 
 function watchersHtml({ watchers }, w) {
@@ -175,7 +185,13 @@ function loadMore(of, again = false) {
   if (asking.has(of) && !again) return asking.get(of);
   const or = p => p.catch(() => null), path = `/api/v3/work_packages/${of}`;
   const run = (async () => {
-    const [activities, relations, watchers, files] = await Promise.all([
+    const [kids, activities, relations, watchers, files] = await Promise.all([
+      jira() ? null : or(get(`/api/v3/work_packages?pageSize=500&sortBy=${encodeURIComponent('[["id","asc"]]')}&filters=${encodeURIComponent(JSON.stringify([{ parent: { operator: '=', values: [of] } }]))}`).then(async d => {
+        const all = d._embedded.elements;
+        for (const w of all) app.wps.set(String(w.id), w);
+        await Promise.all(all.map(w => loadSchema(w).catch(() => {})));
+        return all.map(w => String(w.id));
+      })),
       or(get(`${path}/activities`).then(async d => {
         const all = d._embedded.elements;
         await Promise.all([...new Set(all.map(a => a._links.user?.href).filter(h => h && !names.has(h)))].map(h => once(h).then(u => names.set(h, clean(u.name)), () => {})));
@@ -190,7 +206,7 @@ function loadMore(of, again = false) {
       or(get(`${path}/watchers`).then(d => d._embedded.elements)),
       or(get(`${path}/attachments`).then(d => d._embedded.elements)),
     ]);
-    more.set(of, { activities, relations, watchers, files });
+    more.set(of, { kids, activities, relations, watchers, files });
     if (of === id) { put(part('tabs'), tabsHtml(wp())); if (tab !== 'overview') paintPane(); }
   })().finally(() => asking.delete(of));
   asking.set(of, run);
@@ -211,7 +227,8 @@ function open(next, nextTab) {
 }
 function fail(e) { if (e.status === 401 || e.status === 403 || e.status === 404) app.original(null); else toast(`#${id} couldn't be loaded: ${e.message}`, 'error'); }
 
-const SPLIT_W = 'openProject-splitViewFlexBasis';   // OpenProject's own key
+const SPLIT_W = 'openProject-splitViewFlexBasis', FULL_W = 'openProject-fullViewFlexBasis';   // OpenProject's own keys
+const width = (key, or) => { let w = 0; try { w = parseInt(localStorage.getItem(key), 10); } catch { /* storage blocked */ } return `${Math.max(530, w || or)}px`; };
 export const story = {
   init(a) { app = a; wire(); },
   split(box, next, nextTab) {
@@ -219,9 +236,7 @@ export const story = {
     full = false;
     if (!box.firstElementChild) {
       box.innerHTML = splitHtml;
-      let w = 0;
-      try { w = parseInt(localStorage.getItem(SPLIT_W), 10); } catch { /* storage blocked */ }
-      box.style.flexBasis = `${Math.max(530, w || box.offsetWidth)}px`;
+      box.style.flexBasis = width(SPLIT_W, box.offsetWidth);
       id = null;
     }
     host = box;
@@ -233,13 +248,14 @@ export const story = {
     if (!page) { const t = document.createElement('template'); t.innerHTML = fullHtml; page = t.content.firstElementChild; content.append(page); id = null; }
     else if (next !== id) { const t = document.createElement('template'); t.innerHTML = fullHtml; page.replaceWith(page = t.content.firstElementChild); id = null; }   // jira-skin.js has taken the old one apart
     host = page;
+    page.querySelector('.work-packages-full-view--split-right').style.flexBasis = width(FULL_W, 0);
     open(next, nextTab === 'overview' ? 'activity' : nextTab);
   },
   leaveFull() { const page = $('#blm-fast-full'); if (!page) return; page.remove(); host = id = null; full = false; },
   /** One work package has new values: the one shown, or one among its relations. */
   repaint(of) {
     if (!host) return;
-    if (of === id) { paint(); loadMore(of, true); } else if (tab === 'relations' && more.get(id)?.relations?.some(r => [r._links.from.href, r._links.to.href].some(h => idOf(h) === of))) paintPane();
+    if (of === id) { paint(); loadMore(of, true); } else if (tab === 'relations' && more.get(id)?.kids?.includes(of)) paintPane(); else if (tab === 'relations' && more.get(id)?.relations?.some(r => [r._links.from.href, r._links.to.href].some(h => idOf(h) === of))) paintPane();
   },
   logTime, remove,
 };
@@ -429,11 +445,18 @@ function wire() {
       writeText(b.closest('.op-user-activity').querySelector('.user-comment'), `c${a.id}`, { raw: a.comment.raw, html: a.comment.html, label: 'Comment', save: 'Submit', async onSave(raw) { await kit.api.updateComment(a.id, raw); setTimeout(() => loadMore(of, true)); } });
       return;
     }
+    if ((b = hit('[data-unchild]'))) { e.preventDefault(); const of = id; app.write(b.dataset.unchild, { _links: { parent: { href: null } } }).then(() => loadMore(of, true), () => {}); return; }
+    if ((b = hit('.op-wp-status-button--button')) && !jira()) {   // jira-skin.js opens its own picker
+      const all = await choices(w, 'status').catch(x => (toast(x.message, 'error'), []));
+      if (all.length) showMenu(all.map(o => ({ text: o.name, cls: `__hl_inline_status_${idOf(o.href)}`, run: () => app.write(w.id, { _links: { status: { href: o.href, title: o.name } } }).catch(() => {}) })), { id: 'wp-status-context-menu', under: b });
+      return;
+    }
     const f = hit('.inline-edit--display-field.-editable');
     if (!f || t.closest('a')) return;
     if (f.dataset.fieldName === 'description') { if (!getSelection().toString()) describe(f.closest('.inline-edit--container')); return; }
-    if (f.closest('.relation-row')) return;   // jira-skin.js opens its picker
-    app.startEdit(f, id);
+    const rel = f.closest('.relation-row');
+    if (rel && jira()) return;   // jira-skin.js opens its picker
+    app.startEdit(f, f.closest('tr[data-work-package-id]')?.dataset.workPackageId ?? /relation-row-(\d+)/.exec(rel?.className)?.[1] ?? id);
   });
   document.addEventListener('change', e => { if (host?.contains(e.target) && e.target.id === 'attachment_files') { attach([...e.target.files]); e.target.value = ''; } });
   // Icons of a comment show while the pointer is on it.
@@ -469,13 +492,13 @@ function wire() {
 
   // The width of the split view, dragged at its edge.
   document.addEventListener('pointerdown', e => {
-    const g = e.target.closest?.('.work-packages--details .work-packages--resizer');
+    const g = e.target.closest?.('.work-packages--details .work-packages--resizer, .work-packages-full-view--resizer .work-packages--resizer');
     if (!g || e.button) return;
     e.preventDefault();
-    const box = host, x = e.clientX, w0 = box.offsetWidth;
+    const box = full ? g.closest('.work-packages-full-view--split-right') : host, x = e.clientX, w0 = box.offsetWidth;
     let w = w0, frame = 0;
     const move = m => { w = Math.max(530, w0 - (m.clientX - x)); g.classList.toggle('-error-font', w0 - (m.clientX - x) < 530); frame ||= requestAnimationFrame(() => { frame = 0; box.style.flexBasis = `${w}px`; }); };
-    const end = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', end); g.classList.remove('-error-font'); try { localStorage.setItem(SPLIT_W, String(w)); } catch { /* storage blocked */ } };
+    const end = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', end); g.classList.remove('-error-font'); try { localStorage.setItem(full ? FULL_W : SPLIT_W, String(w)); } catch { /* storage blocked */ } };
     addEventListener('pointermove', move); addEventListener('pointerup', end);
   });
 }

@@ -81,7 +81,7 @@ function askFixed(r, info) {
  * there, so it is asked for whenever the item's form has the field and it lacks the sprint's release.
  */
 export async function fixedForResolve(r) {
-  const cfg = (await chrome.storage.local.get(FIXED_KEY))[FIXED_KEY] ?? { sprint: '26.10.B', version: '2.47', types: 'Bug' };
+  const cfg = (await chrome.storage.local.get(FIXED_KEY))[FIXED_KEY] ?? { sprint: '26.10.B', version: '2.47', types: 'Bug, User story' };
   const types = new Set(String(cfg.types ?? '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
   if (!isStory(r) && !types.has(String(r.type).toLowerCase())) return {};
   const { schema, payload } = await fetchEditForm(r.id);

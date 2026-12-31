@@ -11,7 +11,7 @@
 //    to the same PATCH, so OpenProject's native parent progress rises without a
 //    second request (a follow-up PATCH would bump lockVersion behind the app's back
 //    and cause "conflicting modifications" on the next edit).
-//  - Fixed in version: moving a Bug (or a work package related to a Bug) to Resolved
+//  - Fixed in version: moving a Bug or User story (or a work package related to a Bug) to Resolved
 //    while its "Fixed in version" lacks the current sprint's release asks for it,
 //    prefilled, and writes it in the same PATCH. The release is counted from an
 //    anchor in Settings (e.g. sprint 26.10.B = 2.47), one up per sprint.
@@ -343,7 +343,7 @@
 
   const typeSet = (cfg) => new Set(String(cfg?.types ?? '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
 
-  /** The related work package of one of the configured types, or null. */
+  /** The related work package of one of these types, or null. */
   async function relatedOfType(wpId, types) {
     const rels = await getJson(`/api/v3/work_packages/${wpId}/relations?pageSize=100`);
     const ids  = new Set();
@@ -365,8 +365,8 @@
   }
 
   /**
-   * What the dialog needs when this PATCH resolves a Bug (or a work package related
-   * to one) whose Fixed in version lacks the sprint's release; null otherwise.
+   * What the dialog needs when this PATCH resolves a Bug or User story (or a work package
+   * related to a Bug) whose Fixed in version lacks the sprint's release; null otherwise.
    */
   async function fixedVersionIfResolving(wpId, payload, wpReady) {
     const cfg      = fixedCfg();
@@ -391,6 +391,7 @@
     let reason = null;
     if (types.has(String(type).toLowerCase())) reason = String(type);
     else if (cfg.related) {
+      types.delete('user story');   // nearly everything is related to some story
       const rel = await relatedOfType(wpId, types);
       if (rel) reason = `Related to ${rel.type} #${rel.id}`;
     }

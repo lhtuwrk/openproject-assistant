@@ -1,4 +1,4 @@
-// app.js — the fast pages of the Jira style: OpenProject's work-package list, split view and full story
+// app.js — the fast pages of the Jira style and of OpenProject's own look: OpenProject's work-package list, split view and full story
 // page, drawn from its API with its own class names, so that its style sheets, jira-skin.js, content.js,
 // bulk-select.js and pinned-backlog.js work on them as on the original. See boot.js for how it gets here.
 //
@@ -8,7 +8,7 @@
 // Every write is announced by progress-hook.js ('wp-updated'), ours by us; both end in changed(), which
 // reads the work package again and puts it on the page.
 
-import { $, get, send, idOf, toast, loadConfig, once } from './kit.js';
+import { $, get, send, sendStatus, jira, idOf, toast, loadConfig, once } from './kit.js';
 import { loadSchema, edit, editorOf, editing, stopEditing, warm } from './fields.js';
 import { buildShell, wireShell, loadViews, countUnread, showMenu, closeMenu, menuOpen, shell, listBase } from './shell.js';
 import { loadList, pageHtml, paintToolbar, paintTable, propsOf, setPerPage, list, rowOf, missingAncestors, sortable, groupable } from './list.js';
@@ -101,8 +101,10 @@ export function write(id, to) {
   const bare = l => Array.isArray(l) ? l.map(bare) : { href: l.href ?? null };
   const run = async () => {
     try {
-      const { lockVersion } = await get(`/api/v3/work_packages/${id}`);   // someone else may have changed another field meanwhile
-      const saved = await send('PATCH', `/api/v3/work_packages/${id}`, { lockVersion, ...props, ...(Object.keys(links).length ? { _links: Object.fromEntries(Object.entries(links).map(([k, l]) => [k, bare(l)])) } : {}) });
+      const path = `/api/v3/work_packages/${id}`;
+      if (links.status) { await sendStatus(id, links.status.href); const now = await get(path); await loadSchema(now).catch(() => {}); show(now); changed(id); return; }
+      const { lockVersion } = await get(path);   // someone else may have changed another field meanwhile
+      const saved = await send('PATCH', path, { lockVersion, ...props, ...(Object.keys(links).length ? { _links: Object.fromEntries(Object.entries(links).map(([k, l]) => [k, bare(l)])) } : {}) });
       await loadSchema(saved).catch(() => {});
       show(saved);
       const parent = idOf(saved._links.parent?.href);
@@ -274,7 +276,9 @@ function wireList(page) {
     const id = idAt(e.target);
     if (!id || e.target.closest('a, .inline-edit--active-field')) return;
     const f = e.target.closest('.inline-edit--display-field.-editable');
-    if (f && !e.ctrlKey && !e.metaKey && !e.shiftKey && f.dataset.fieldName !== 'subject') startEdit(f, id); else pick(id, e);
+    const edits = f && !e.ctrlKey && !e.metaKey && !e.shiftKey && f.dataset.fieldName !== 'subject';
+    if (!edits || (f !== e.target && !jira())) pick(id, e);   // a click on a part of a value, such as a name, chooses the row too: as OpenProject has it
+    if (edits) startEdit(f, id);
   });
   table.addEventListener('dblclick', e => { const id = idAt(e.target); if (id && !e.target.closest('a, .inline-edit--display-field.-editable, .inline-edit--active-field')) go(url(id, 'full')); });
   table.addEventListener('contextmenu', e => {
@@ -317,7 +321,7 @@ function moreMenu(b) {
 /** Opens the editor of a display field, in the list or in a story. */
 export function startEdit(span, id) {
   const wp = wps.get(id), name = span.dataset.fieldName;
-  if (!wp || /^(status|assignee|responsible)$/.test(name)) return;   // jira-skin.js opens its picker for these
+  if (!wp || (jira() && /^(status|assignee|responsible)$/.test(name))) return;   // jira-skin.js opens its picker for these
   if (!editorOf(wp, name)) { if (span.classList.contains('-editable')) original(null); return; }
   edit(span, wp, to => write(id, to).catch(() => {}));
 }

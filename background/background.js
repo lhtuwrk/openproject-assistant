@@ -900,7 +900,7 @@ const registerHostScripts = () => (registering = registering.then(doRegisterHost
 const SCRIPT_DEFAULTS = { js: [], css: [], world: 'ISOLATED' };
 const sameScript = (a, b) => ['matches', 'js', 'css', 'runAt', 'world'].every(k => JSON.stringify(a[k] ?? SCRIPT_DEFAULTS[k]) === JSON.stringify(b[k] ?? SCRIPT_DEFAULTS[k]));
 
-/** @returns whether our own pages of the Jira style came or went: open tabs then need a new load. */
+/** @returns whether our fast pages (Jira style and OpenProject's own look) came or went: open tabs then need a new load. */
 async function doRegisterHostScripts() {
   const old = (await chrome.scripting.getRegisteredContentScripts()).filter(s => s.id.startsWith(HOST_SCRIPT_PREFIX));
   const drop = async () => { if (old.length) await chrome.scripting.unregisterContentScripts({ ids: old.map(s => s.id) }); };
@@ -921,7 +921,7 @@ async function doRegisterHostScripts() {
     // First: on a work-package list it replaces OpenProject's page before anything else looks at it.
     ...(flags[CARDS_KEY] === true && skin === 'ios' ? [{ id: `${HOST_SCRIPT_PREFIX}native`, matches: [all],
       js: ['content/native-boot.js'], runAt: 'document_start' }] : []),
-    ...(skin === 'jira' && flags[FAST_KEY] !== false ? [{ id: `${HOST_SCRIPT_PREFIX}fast`, matches: [all],
+    ...((skin === 'jira' || skin === 'none') && flags[FAST_KEY] !== false ? [{ id: `${HOST_SCRIPT_PREFIX}fast`, matches: [all],
       js: ['content/fast/boot.js'], css: ['content/fast/base.css'], runAt: 'document_start' }] : []),
     { id: `${HOST_SCRIPT_PREFIX}content`, matches: [`${host}/projects/*/work_packages*`],
       js: ['content/content.js'], runAt: 'document_idle' },
@@ -1035,11 +1035,12 @@ chrome.storage.onChanged.addListener((changes, area) => {
   const on = SKIN_KEYS.find(k => changes[k]?.newValue === true);
   if (on) chrome.storage.local.set({ ...Object.fromEntries(SKIN_KEYS.filter(k => k !== on).map(k => [k, false])), ...(on === SKINS.ios ? {} : { [CARDS_KEY]: false }) });
   if (SKIN_KEYS.some(k => k in changes)) {
-    chrome.storage.local.get(SKIN_KEYS).then((s) => {
+    chrome.storage.local.get([...SKIN_KEYS, FAST_KEY]).then((s) => {
       const skin = pageSkin(s);
       if (skin === lastSkin) return;
       lastSkin = skin;
-      registerHostScripts().then(swapped => swapped && reloadCardPages());
+      // Between the two styles with fast pages these stay, but draw some parts differently.
+      registerHostScripts().then(swapped => (swapped || (s[FAST_KEY] !== false && /^(jira|none)$/.test(skin))) && reloadCardPages());
       injectSkin(skin);
     });
   }
@@ -1057,8 +1058,16 @@ function setupAlarms() {
   });
 }
 
+/** Once: Fixed in version is also asked for stories now, so a saved "Bug" (the old default) gets them too. */
+async function migrateFixedTypes() {
+  const KEY = '__blm_fixed_version_cfg', cfg = (await chrome.storage.local.get(KEY))[KEY];
+  if (!cfg || cfg.v) return;
+  await chrome.storage.local.set({ [KEY]: { ...cfg, types: /^\s*bug\s*$/i.test(cfg.types) ? 'Bug, User story' : cfg.types, v: 2 } });
+}
+
 chrome.runtime.onInstalled.addListener(async () => {
   setupAlarms();
+  await migrateFixedTypes();
   await registerHostScripts();
   if (!(await getHost())) chrome.tabs.create({ url: SETUP_URL });   // first run: pick the backlog host
   await cleanupExpiredSprints();  // drop long-expired sprints before doing any work

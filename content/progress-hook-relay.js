@@ -19,7 +19,7 @@ const FLAGS = {
 
 // Keep in step with FIXED_DEFAULTS in pages/dashboard.js.
 const FIXED_CFG_KEY      = '__blm_fixed_version_cfg';
-const FIXED_CFG_DEFAULTS = { sprint: '26.10.B', version: '2.47', types: 'Bug', related: true };
+const FIXED_CFG_DEFAULTS = { sprint: '26.10.B', version: '2.47', types: 'Bug, User story', related: true };
 
 function applyFlag(key, value) {
   document.documentElement.dataset[FLAGS[key]] = (value ?? true) ? 'on' : 'off';

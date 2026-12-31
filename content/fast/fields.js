@@ -1,5 +1,5 @@
 // fields.js — how a work package's values look and how they are changed in place, in the list and in
-// the story, the way OpenProject draws them. Status, assignee and accountable open jira-skin.js's own
+// the story, the way OpenProject draws them. Under the Jira style status, assignee and accountable open jira-skin.js's own
 // picker, which looks at the same class names; everything else is edited here.
 
 import { esc, clean, idOf, get, day, dayOf, time, hours, hoursText, face, today, once } from './kit.js';
@@ -59,7 +59,7 @@ function valueOf(wp, key, inList) {
   if (type === 'Boolean') return { text: v ? 'Yes' : 'No' };
   if (v == null || v === '') return { text: '', empty: true };
   if (typeof v === 'object') return clean(v.raw) ? inList ? { text: clean(v.raw) } : { text: clean(v.raw), title: null, html: `<div class="read-value--html highlight op-uc-container op-uc-container_reduced-headings -multiline">${v.html}</div>` } : { text: '', empty: true };
-  if (type === 'Date' || (DATES.has(key) && /^\d{4}-/.test(v))) return dated(wp, key, v);
+  if (type === 'Date' || (DATES.has(key) && /^\d{4}-/.test(v))) return dated(wp, key, v, !inList || inList === 'colour');
   if (type === 'DateTime') return { text: `${dayOf(v)} ${time(v)}` };
   if (key === 'duration') { const n = Math.round(hours(v) / 24); return { text: `${n} day${n === 1 ? '' : 's'}` }; }
   if (type === 'Duration') return { text: hoursText(v) };
@@ -72,9 +72,9 @@ const late = iso => { const n = Math.round((Date.parse(iso) - Date.parse(today()
 const closed = new Set();   // ids of the statuses that end a work package: those are never late
 once('/api/v3/statuses').then(d => { for (const s of d._embedded.elements) if (s.isClosed) closed.add(String(s.id)); }, () => {});
 const isClosed = wp => closed.has(idOf(wp._links.status?.href));
-function dated(wp, key, v) {
+function dated(wp, key, v, colour) {
   const text = day(v), begins = key === 'startDate' || key === 'date';
-  return { text, html: `${begins ? pin(wp) : ''}${esc(text)}`, cls: key !== 'startDate' && !isClosed(wp) ? late(v) : '' };
+  return { text, html: `${begins ? pin(wp) : ''}${esc(text)}`, cls: colour && key !== 'startDate' && !isClosed(wp) ? late(v) : '' };
 }
 function dates(wp) {
   const { startDate: a, dueDate: b } = wp;
@@ -82,11 +82,11 @@ function dates(wp) {
 }
 const costsUrl = wp => { const p = idOf(wp._links.project?.href); return `/projects/${esc(p)}/cost_reports?fields[]=WorkPackageId&amp;operators[WorkPackageId]=%3D&amp;values[WorkPackageId]=${wp.id}&amp;set_filter=1`; };
 
-/** The value as OpenProject's display field. `inList`: in a table, where long values are cut and links differ. */
+/** The value as OpenProject's display field. `inList`: in a table, where long values are cut and links differ; 'colour' when the table colours this value. */
 export function field(wp, key, inList = false) {
   if (key !== 'id' && key !== 'combinedDate' && !schemaOf(wp)?.[key]) return '<span></span>';
   const v = valueOf(wp, key, inList), can = key !== 'id' && writable(wp, key), title = v.title === undefined ? v.text : v.title;
-  const hl = key === 'type' ? `__hl_inline_type_${idOf(wp._links.type?.href)} ` : !inList && /^(status|priority)$/.test(key) ? `__hl_inline_${key}_${idOf(wp._links[key]?.href)} ` : '';
+  const hl = key === 'type' ? `__hl_inline_type_${idOf(wp._links.type?.href)} ` : (!inList || inList === 'colour') && /^(status|priority)$/.test(key) ? `__hl_inline_${key}_${idOf(wp._links[key]?.href)} ` : '';
   const cls = `${hl}${v.cls ? `${v.cls} ` : ''}inline-edit--display-field ${key}${key !== 'id' && schemaOf(wp)?.[key]?.required ? ' -required' : ''}${v.empty ? ' -placeholder' : ''}${can ? ' -editable' : ' -read-only'}`;
   const label = `${key === 'id' ? 'id' : nameOf(wp, key)} ${v.empty ? 'No value' : v.text.slice(0, 200)}${can ? ': Edit' : ''}`;
   return `<span class="${cls}"${title ? ` title="${esc(title)}"` : ''} aria-label="${esc(label)}" data-field-name="${key}" tabindex="${key === 'id' ? -1 : 0}"${can ? ' role="button"' : ''}>${v.html ?? (v.empty ? '-' : esc(v.text))}</span>`;
@@ -107,7 +107,7 @@ export function editorOf(wp, key) {
 
 const forms = new Map();   // "wp:lockVersion" -> Promise<schema of its edit form>
 /** What the field may be set to: [{ href, name }], from the work package's own edit form. */
-async function choices(wp, key) {
+export async function choices(wp, key) {
   if (typeOf(wp, key) === 'Boolean') return [{ value: true, name: 'Yes' }, { value: false, name: 'No' }];
   const at = `${wp.id}:${wp.lockVersion}`;
   if (!forms.has(at)) {
@@ -172,14 +172,22 @@ export function edit(span, wp, save) {
   box.classList.add('-active');
 
   if (how === 'pick') {
-    const many = Array.isArray(wp._links[key]), now = many ? wp._links[key] : wp._links[key]?.href ? [wp._links[key]] : [];
+    const who = typeOf(wp, key) === 'User', many = Array.isArray(wp._links[key]), now = many ? wp._links[key] : wp._links[key]?.href ? [wp._links[key]] : [];
     const label = typeOf(wp, key) === 'Boolean' ? (wp[key] ? 'Yes' : 'No') : now.map(l => clean(l.title)).join(', ');
-    box.innerHTML = wrap(`<create-autocompleter><ng-select role="listbox" id="${id}" class="inline-edit--field ${key} ng-select ng-select-single ng-select-searchable ng-select-focused ng-select-opened ng-select-bottom"><div class="ng-select-container ng-has-value"><div class="ng-value-container"><div class="ng-placeholder"></div>${label ? `<div class="ng-value"><span class="ng-value-label">${esc(label)}</span></div>` : ''}<div class="ng-input"><input role="combobox" type="text" autocomplete="off" aria-expanded="true" aria-label="${esc(nameOf(wp, key))}"></div></div><span class="ng-arrow-wrapper"><span class="ng-arrow"></span></span></div></ng-select></create-autocompleter>`);
+    box.innerHTML = wrap(`<create-autocompleter><ng-select role="listbox" id="${id}" class="inline-edit--field ${key} ng-select ng-select-single ng-select-searchable ng-select-focused ng-select-opened ng-select-bottom"><div class="ng-select-container ng-has-value"><div class="ng-value-container"><div class="ng-placeholder">${who ? 'Type to search' : ''}</div>${label ? `<div class="ng-value"><span class="ng-value-label">${esc(label)}</span></div>` : ''}<div class="ng-input"><input role="combobox" type="text" autocomplete="off" aria-expanded="true" aria-label="${esc(nameOf(wp, key))}"></div></div>${who && label && !schemaOf(wp)[key].required ? '<span class="ng-clear-wrapper" title=""><span aria-hidden="true" class="ng-clear">×</span></span>' : ''}<span class="ng-arrow-wrapper"><span class="ng-arrow"></span></span></div></ng-select></create-autocompleter>`);
     const input = box.querySelector('input'), value = box.querySelector('.ng-value'), select = box.querySelector('ng-select');
     list = document.createElement('ng-dropdown-panel');
     list.className = 'ng-dropdown-panel ng-select-bottom';
     list.innerHTML = '<div class="ng-dropdown-panel-items scroll-host"><div class="ng-option ng-option-disabled">Loading...</div></div>';
     document.body.append(list);
+    if (who && document.querySelector('.invite-user-menu-item')) {
+      const f = document.createElement('div');
+      f.className = 'ng-dropdown-footer';
+      f.innerHTML = '<op-invite-user-button class="op-select-footer"><button type="button" class="op-select-footer--label"><span class="icon-context"><op-icon class="op-icon--wrapper"><i aria-hidden="true" class="icon-user-plus icon-context"></i></op-icon> Invite </span></button></op-invite-user-button>';
+      f.onclick = () => globalThis.blmFastOriginal('.invite-user-menu-item');
+      list.append(f);
+    }
+    box.querySelector('.ng-clear-wrapper')?.addEventListener('pointerdown', e => { e.preventDefault(); commit({ _links: { [key]: { href: null } } }); });
     let all = [], shown = [], mark = 0;
     const chosen = new Set(many ? now.map(l => l.href) : []);
     const place = () => {
@@ -191,7 +199,7 @@ export function edit(span, wp, save) {
       const q = input.value.trim().toLowerCase();
       shown = all.filter(o => o.name.toLowerCase().includes(q));
       mark = Math.max(0, Math.min(mark, shown.length - 1));
-      list.firstChild.innerHTML = shown.map((o, i) => { const on = many ? chosen.has(o.href) : typeOf(wp, key) === 'Boolean' ? o.value === !!wp[key] : (o.href ?? null) === (now[0]?.href ?? null); return `<div class="ng-option${i === mark ? ' ng-option-marked' : ''}${on ? ' ng-option-selected' : ''}" role="option" aria-selected="${on}" data-i="${i}"><span class="ng-option-label ellipsis">${esc(o.name)}</span></div>`; }).join('') || '<div class="ng-option ng-option-disabled">No items found</div>';
+      list.firstChild.innerHTML = shown.map((o, i) => { const on = many ? chosen.has(o.href) : typeOf(wp, key) === 'Boolean' ? o.value === !!wp[key] : (o.href ?? null) === (now[0]?.href ?? null); return `<div class="ng-option${i === mark ? ' ng-option-marked' : ''}${on && !who ? ' ng-option-selected' : ''}" role="option" aria-selected="${on}" data-i="${i}">${who ? `<op-principal class="op-principal">${face(o.href, o.name, 'mini')}</op-principal><span> ${esc(o.name)} </span>` : `<span class="ng-option-label ellipsis">${esc(o.name)}</span>`}</div>`; }).join('') || '<div class="ng-option ng-option-disabled">No items found</div>';
       list.querySelector('.ng-option-marked')?.scrollIntoView({ block: 'nearest' });
       place();
     };
@@ -205,7 +213,7 @@ export function edit(span, wp, save) {
     if (many) leave = () => commit(links());
     place();
     input.focus({ preventScroll: true });
-    choices(wp, key).then(c => { if (over) return; all = c; paint(); }, e => { if (!over) list.firstChild.innerHTML = `<div class="ng-option ng-option-disabled">${esc(e.message)}</div>`; });
+    choices(wp, key).then(c => { if (over) return; all = who ? c.filter(o => o.href) : c; paint(); }, e => { if (!over) list.firstChild.innerHTML = `<div class="ng-option ng-option-disabled">${esc(e.message)}</div>`; });
     input.oninput = () => { if (value) value.style.visibility = input.value ? 'hidden' : ''; mark = 0; paint(); };
     input.onkeydown = e => {
       const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];

@@ -68,6 +68,8 @@ export async function loadList(where, signal) {
       id: q.id ?? null, name: nameFor(q, where.props), starred: q.starred, changed: !!where.props && !!q.id,
       columns: q._links.columns.map(c => ({ id: idOf(c.href), name: clean(c.title) })),
       sort: (q._links.sortBy ?? []).map(l => /^(.+)-(asc|desc)$/.exec(idOf(l.href))?.slice(1)).filter(Boolean),
+      // Colours by status, priority or type come with the Enterprise edition; without it OpenProject shows none.
+      hl: document.body.classList.contains('ee-banners-visible') ? 'none' : q.highlightingMode ?? 'inline', hla: (q._links.highlightedAttributes ?? []).map(l => idOf(l.href)),
       groupBy, groups: lost ? null : groups, ids, sums: q.sums === true, totals: r.totalSums ?? null, tree: q.showHierarchies === true && !groupBy,
       filters: (q.filters ?? []).map(f => ({ n: idOf(f._links.filter.href), o: idOf(f._links.operator.href), v: f._links.values?.map(v => idOf(v.href)) ?? f.values ?? [] })),
       total: r.total, page: r.offset, size: r.pageSize, subs: q.includeSubprojects, plain: !q.timelineVisible && (!q.displayRepresentation || q.displayRepresentation === 'list'),
@@ -148,7 +150,7 @@ const PERSON = /^(assignee|responsible|author)$/;
 /** A row's cells. `level`: how deep it stands in the hierarchy, or null when that isn't shown. */
 function cellsHtml(wp, v, { level, parent, shut, url }) {
   return `<td class="wp-table--cell-td __internal-sorthandle wp-table--sort-td hide-when-print"><span class="wp-table--drag-and-drop-handle icon-drag-handle"></span></td>${v.columns.map(c => {
-    let inner = field(wp, c.id, true), before = '', style = '';
+    let inner = field(wp, c.id, v.hl === 'inline' && (!v.hla.length || v.hla.includes(c.id)) ? 'colour' : true), before = '', style = '';
     if (c.id === 'id') inner = inner.replace(/>(\d+)<\/span>$/, `><a href="${esc(url(wp.id, 'full'))}" class="__ui-state-link" data-work-package-id="${wp.id}" data-wp-state="show" title="${wp.id}">$1</a></span>`);
     if (c.id === 'subject' && level !== null) {
       const w = 25 + 20 * level;
@@ -218,7 +220,7 @@ export function paintTable(v, { wps, folded, shut, picked, url }) {
   const row = (id, { cls = '', level = null, parent = false, hidden = false } = {}) => {
     const wp = wps.get(id);
     if (!wp) return;
-    const el = tr(`wp${id}`, `wp-table--row wp--row wp-row-${id} wp-row-${id}-table issue${cls}`, cellsHtml(wp, v, { level, parent, shut: shut.has(id), url }), { workPackageId: id, classIdentifier: `wp-row-${id}` });
+    const el = tr(`wp${id}`, `wp-table--row wp--row wp-row-${id} wp-row-${id}-table issue${cls}${/^(status|priority|type)$/.test(v.hl) && wp._links[v.hl]?.href ? ` __hl_background_${v.hl}_${idOf(wp._links[v.hl].href)}` : ''}`, cellsHtml(wp, v, { level, parent, shut: shut.has(id), url }), { workPackageId: id, classIdentifier: `wp-row-${id}` });
     el.tabIndex = 0;
     el.classList.toggle('-checked', picked.has(id));
     el.classList.toggle('-collapsed', hidden);

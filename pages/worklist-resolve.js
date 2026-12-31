@@ -5,7 +5,7 @@
 import { fetchSubtasksOf, fetchRelations, fetchWorkPackagesByIds, idFromHref } from '../shared/api.js';
 import { releaseFor, releaseList } from '../shared/sprint.js';
 
-export const RULES = { subtasks: true, fixed: true, progress: true, cfg: { sprint: '26.10.B', version: '2.47', types: 'Bug', related: true } };   // cfg: as FIXED_DEFAULTS in dashboard.js
+export const RULES = { subtasks: true, fixed: true, progress: true, cfg: { sprint: '26.10.B', version: '2.47', types: 'Bug, User story', related: true } };   // cfg: as FIXED_DEFAULTS in dashboard.js
 
 const FIXED = 'customField7';   // "Fixed in version", e.g. "2.47, 2.48"
 const CHECK_MS = 2000;          // a check that takes longer is left out: a status change never waits on us for long
@@ -35,8 +35,9 @@ async function fixedFor(wp, status, schema, cfg) {
   const formatted = schema.types?.[FIXED] === 'Formattable', have = releaseList(formatted ? wp[FIXED]?.raw : wp[FIXED]);
   const sprint = title(wp, 'version'), release = releaseFor(sprint, cfg);
   if (release ? have.includes(release) : have.length) return null;
-  const types = new Set(String(cfg.types ?? '').split(',').map(t => t.trim().toLowerCase()).filter(Boolean)), type = title(wp, 'type');
-  const why = types.has(type.toLowerCase()) ? `This is a ${type}` : cfg.related ? await relatedOf(wp.id, types) : null;
+  const types = new Set(String(cfg.types ?? '').split(',').map(t => t.trim().toLowerCase()).filter(Boolean)), type = title(wp, 'type'), mine = types.has(type.toLowerCase());
+  types.delete('user story');   // only its own: nearly everything is related to some story
+  const why = mine ? `This is a ${type}` : cfg.related ? await relatedOf(wp.id, types) : null;
   return why && { why, sprint, release, formatted, label: schema.names?.[FIXED] ?? 'Fixed in version', value: releaseList([...have, release].filter(Boolean).join(',')).join(', ') };
 }
 
