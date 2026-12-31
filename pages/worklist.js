@@ -476,7 +476,7 @@ function rowEl(id) {
     el._text = [id, wp.subject, ...texts].join(' ').toLowerCase();
     el._long = texts.map(t => t.length);
   }
-  if (id === at.wp) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
+  if (id === (passing ?? at.wp)) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
   return el;
 }
 
@@ -587,7 +587,7 @@ function fit(glide = false) {
 
 /** Puts the selection behind the open story's row; `glide` when the reader moves from one to the next. */
 function placeSel(glide) {
-  const sel = $('list').querySelector('.sel'), row = rowEls.get(at.wp);
+  const sel = $('list').querySelector('.sel'), row = rowEls.get(passing ?? at.wp);
   if (!sel) return;
   const h = row?.offsetHeight ?? 0, y = row?.offsetTop ?? 0, on = h > 0;
   if (on && (y !== sel._y || h !== sel._h || !sel.classList.contains('on'))) {   // already there: leave a glide under way alone
@@ -792,7 +792,7 @@ function showTab(tab, focus) {
 }
 $('tabs').addEventListener('keydown', e => {
   const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-  if (d) { e.preventDefault(); const all = TABS.filter(t => !trio || t !== 'overview'); showTab(all[(all.indexOf(shownTab()) + d + all.length) % all.length], true); }
+  if (d) { e.preventDefault(); const all = TABS.filter(t => !trio || t !== 'overview'); showTab(all[onward(all.indexOf(shownTab()), d, all.length, e.repeat)], true); }
 });
 
 new IntersectionObserver(([e]) => $('ptop').classList.toggle('scrolled', !e.isIntersecting && e.boundingClientRect.top < e.rootBounds?.bottom), { root: $('pscroll') }).observe($('psubject'));
@@ -843,6 +843,7 @@ let extrasTimer = 0;
 function showStory(id) {
   const was = at.wp, panel = $('panel'), opening = !$('split').classList.contains('open');
   const ids = view ? order() : [], down = ids.indexOf(id) >= ids.indexOf(was);
+  endPass();
   at.wp = id;
   rowEls.get(was)?.removeAttribute('aria-current');
   clearTimeout(extrasTimer);
@@ -883,12 +884,14 @@ function go(id, { replace = false } = {}) {
   tell({ type: 'url', path: urlOf(id), replace });
 }
 
-const focusRow = id => {
-  const row = rowEls.get(id);
-  row?.querySelector('[data-k="link"]')?.focus({ preventScroll: true });
+const seeRow = id => {
   const list = $('list'), x = list.scrollLeft;
-  row?.scrollIntoView({ block: 'nearest' });
+  rowEls.get(id)?.scrollIntoView({ block: 'nearest' });
   list.scrollLeft = x;   // up and down only: a row is often wider than the list
+};
+const focusRow = id => {
+  rowEls.get(id)?.querySelector('[data-k="link"]')?.focus({ preventScroll: true });
+  seeRow(id);
 };
 
 // ─── A story on its own ───────────────────────────────────────────────────────
@@ -926,12 +929,44 @@ function closeStory() {
   if (id) focusRow(id);
 }
 
+// While J, K or an arrow is held down, only the mark moves and the panel says which story it is on. The story is drawn
+// and fetched where it stops: when the key is let go, another is pressed, or none came for a moment.
+let passing = null, passTimer = 0;
+function pass(id) {
+  rowEls.get(passing ?? at.wp)?.removeAttribute('aria-current');
+  passing = id;
+  rowEls.get(id)?.setAttribute('aria-current', 'true');
+  seeRow(id);        // what measures comes before what writes: this runs 30 times a second
+  placeSel(false);
+  $('split').classList.add('passing');
+  put($('pid'), `#${id}`);
+  $('psubject').textContent = $('ptitle').textContent = wps.get(id)?.subject ?? '';
+  clearTimeout(passTimer);
+  passTimer = setTimeout(land, 400);   // letting go lands at once; this is for a key-up that never comes
+}
+function endPass() {
+  if (!passing) return;
+  clearTimeout(passTimer);
+  rowEls.get(passing)?.removeAttribute('aria-current');
+  passing = null;
+  $('split').classList.remove('passing');
+}
+function land() {
+  const id = passing;
+  if (!id) return;
+  endPass();
+  if (id !== at.wp) go(id, { replace: true });
+  else { rowEls.get(id)?.setAttribute('aria-current', 'true'); paintPanel(); }   // back where it began
+  focusRow(id);
+}
+
 /** To the next or previous story: opens it while the panel is open, otherwise only moves the focus. */
-function step(d) {
+function step(d, held) {
   if (!view) return;
-  const ids = order(), here = at.wp ?? document.activeElement?.closest('.row')?.dataset.id;
+  const ids = order(), here = passing ?? at.wp ?? document.activeElement?.closest('.row')?.dataset.id;
   const i = ids.indexOf(here), next = ids[i < 0 ? 0 : i + d];
   if (!next) return;
+  if (held && at.wp) { pass(next); return; }
   if (at.wp) go(next, { replace: true });
   focusRow(next);
 }
@@ -1190,6 +1225,9 @@ async function spent(id) {
   }));
 }
 
+/** The next place in a list that goes round; a held key stops at its end. */
+const onward = (i, d, n, held) => held ? Math.max(0, Math.min(n - 1, i + d)) : (i + d + n) % n;
+
 $('menu').addEventListener('keydown', e => {
   if (e.target.closest('.ask')) return;   // a form keeps its own keys
   const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], typing = e.target.matches('input');
@@ -1198,7 +1236,7 @@ $('menu').addEventListener('keydown', e => {
   if (e.key === 'Enter' && typing) { e.preventDefault(); if (e.target.value.trim()) all[0]?.click(); return; }
   if (!all.length) return;
   const i = all.indexOf(document.activeElement);
-  if (step) { e.preventDefault(); all[i < 0 ? (step > 0 ? 0 : all.length - 1) : (i + step + all.length) % all.length].focus(); }
+  if (step) { e.preventDefault(); all[i < 0 ? (step > 0 ? 0 : all.length - 1) : onward(i, step, all.length, e.repeat)].focus(); }
   else if (!typing && /^[a-z]$/i.test(e.key) && !e.ctrlKey && !e.metaKey) [...all.slice(i + 1), ...all].find(b => b.dataset.title.startsWith(e.key.toLowerCase()))?.focus();
 });
 
@@ -1721,9 +1759,27 @@ $('list').addEventListener('dblclick', e => { const row = e.target.closest('.row
 
 $('filter').addEventListener('input', e => setFilter(e.target.value));
 
+const writing = t => t.matches('input, textarea, select') || t.isContentEditable;
+
+// A held key goes on where that is what it is held for: moving, scrolling, and writing in the field it was pressed in.
+// Everything else answers once. Otherwise O and F flip back and forth, E and T write into the field they opened, Enter
+// chooses from the menu it opened, and Escape closes one thing after another.
+let pressedIn = null;
+document.addEventListener('keydown', e => {
+  const t = e.target, mod = e.ctrlKey || e.metaKey || e.altKey;
+  if (!e.repeat) { pressedIn = t; land(); return; }
+  const goesOn = writing(t) ? e.key === 'Tab' || t === pressedIn && (e.key !== 'Enter' || !mod && !t.matches('input, select'))
+    : e.key !== 'Enter' && (mod || e.key.length > 1 || /[jk]/.test(e.key) || e.key === ' ' && !t.closest('button, [role="button"]'));
+  if (goesOn && e.key !== 'Escape') return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+document.addEventListener('keyup', land, true);
+document.addEventListener('pointerdown', land, true);
+
 document.addEventListener('keydown', e => {
   if ($('menu').matches(':popover-open') || $('zoom').open || e.ctrlKey || e.metaKey || e.altKey) return;
-  const t = e.target, typing = t.matches('input, textarea, select') || t.isContentEditable;
+  const t = e.target, typing = writing(t);
   if (e.key === 'Escape') {
     if (t === $('filter') && filter) { $('filter').value = ''; setFilter(''); } else if (typing) t.blur(); else if (at.wp) closeStory();
     return;
@@ -1740,7 +1796,7 @@ document.addEventListener('keydown', e => {
   }
   const inPanel = t.closest('.panel');
   const d = { j: 1, k: -1, ...(inPanel ? {} : { ArrowDown: 1, ArrowUp: -1 }) }[e.key];   // in the panel the arrows scroll the text
-  if (d) { e.preventDefault(); step(d); return; }
+  if (d) { e.preventDefault(); step(d, e.repeat); return; }
   if (e.key === '/') { e.preventDefault(); $('filter').focus(); $('filter').select(); return; }
   const key = { s: 'status', a: 'assignee' }[e.key];
   if (key) {

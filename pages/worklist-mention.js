@@ -131,7 +131,7 @@ export function mentions({ box, page, source, people, personHtml, stories, story
   box.addEventListener('keydown', e => {
     if (!isOpen() || e.isComposing) return;
     const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (d) { at = (at + d + found.length) % found.length; paint(); }
+    if (d) { at = e.repeat ? Math.max(0, Math.min(found.length - 1, at + d)) : (at + d + found.length) % found.length; paint(); }
     else if ((e.key === 'Enter' && !e.ctrlKey && !e.metaKey) || e.key === 'Tab') pick(found[at]);
     else if (e.key === 'Escape') { dismissed = typed()?.start ?? -1; close(); }
     else { if (/^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) close(); return; }

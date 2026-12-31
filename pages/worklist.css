@@ -334,6 +334,11 @@ body.full .panel::before { display: none; }
 .ptop.scrolled .ptitle { opacity: 1; transform: none; }
 .ptop.scrolled::after { opacity: 1; }
 .pscroll { container-type: inline-size; overflow: auto; overflow-x: clip; }
+/* J or K held down: the title runs along, the rest waits for the story it stops on. */
+.pbody > * { transition: opacity var(--short) var(--ease-out); }
+.passing .pbody > :not(.ptitlebox) { opacity: .3; }
+.passing .row :is(.name, .txt, .tile, .pr, .quiet, .who, .pp, .tag, .bar2) { transition: none; }   /* white on cobalt and back at once: the mark is gone again in 30 ms */
+.passing .row [data-k="link"]:focus-visible::after { outline: 0; }   /* the focus follows when it stops */
 .pbody { max-width: none; margin: 0 auto; padding: 6px 26px 88px 34px; }
 .where { color: var(--ink3); font-weight: 500; }
 .panel h2 { margin: 4px 0 8px; font-size: clamp(23px, 3.6cqi, 27px); font-weight: 680; line-height: 1.2; letter-spacing: -.028em; text-wrap: balance; }
