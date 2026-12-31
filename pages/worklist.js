@@ -1236,12 +1236,10 @@ function change(id, to, { undo = true } = {}) {
   const keys = [...Object.keys(props), ...Object.keys(links)];
   const old = { ...Object.fromEntries(Object.keys(props).map(k => [k, wp()[k] ?? null])), _links: Object.fromEntries(Object.keys(links).map(k => [k, wp()._links[k] ?? { href: null }])) };
   const put_ = v => { const { _links = {}, ...p } = v; Object.assign(wp(), p); Object.assign(wp()._links, _links); };
-  const show = () => flip(() => { repaint(id); for (const k of keys) regroup(id, k); render(); }, id);
+  const show = () => flip(() => { repaint(id); for (const k of keys) regroup(id, k); if (view) render(); }, id);   // no list behind a story opened by its link
   writes++;
   busy.set(id, (busy.get(id) ?? 0) + 1);
   put_(to);
-  show();
-  flash(id, 'arrived');
   if (undo) {
     const k = links.status ? 'status' : keys[0], name = keys.length > 1 && keys.includes('startDate') ? 'Date' : fieldName(wp(), k), now = keys.includes('startDate') ? fieldText(wp(), 'date') : textOf(wp(), k);
     toast(`#${id} ${k === 'subject' ? 'has a new title' : k === 'description' ? 'has a new description' : `${name}: ${now || 'none'}`}`, { label: 'Undo', run: () => change(id, old, { undo: false }) });
@@ -1264,7 +1262,9 @@ function change(id, to, { undo = true } = {}) {
     if (failed) { show(); flash(id, 'refused'); toast(`#${id} wasn't changed: ${failed.message}`); } else repaint(id);
     if (!busy.size && view) load();   // sorting, sums and filters are the server's to say
   };
-  queue.set(id, (queue.get(id) ?? Promise.resolve()).then(run));
+  queue.set(id, (queue.get(id) ?? Promise.resolve()).then(run, run));   // before anything is drawn: a fault in drawing must not lose the change
+  show();
+  flash(id, 'arrived');
 }
 const fieldText = (wp, key) => { const d = document.createElement('i'); d.innerHTML = fieldHtml(wp, key); return clean(d.textContent); };
 
