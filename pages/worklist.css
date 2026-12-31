@@ -359,6 +359,7 @@ body.full .panel::before { display: none; }
 .ptop { position: relative; display: flex; align-items: center; gap: 6px; padding: 14px 16px 10px 34px; }
 #ptop { container-type: inline-size; }
 @container (max-width: 560px) { #plog { width: 34px; padding: 0; } #plog span { display: none; } }
+@container (max-width: 430px) { #wide { display: none; } }   /* F, or its edge, does the same */
 .ptop .btn { height: 34px; background: var(--soft); box-shadow: none; }
 .ptop .btn.icon { width: 34px; }
 .ptop .btn:hover { background: var(--soft2); }
@@ -454,22 +455,23 @@ button.box > .ic { position: absolute; right: 12px; top: 12px; color: var(--ink3
 .kids .who > span:last-child { display: none; }
 .kids .av { width: 28px; height: 28px; font-size: 11px; }
 /* Subtasks share their columns, so numbers, names, people and statuses each line up. What is finished steps back. */
-#kidlist { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; column-gap: 12px; }
+#kidlist { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; column-gap: 12px; }
 #kidlist li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; min-height: 46px; }
 #kidlist li + li::before { content: ""; position: absolute; top: 0; left: 50px; right: 8px; height: 1px; background: var(--hair); }
 #kidlist .t { display: grid; grid-column: span 2; grid-template-columns: subgrid; align-items: baseline; line-height: 1.4; text-wrap: pretty; }
 #kidlist .t small { margin: 0; font-weight: 450; }
 #kidlist .past .t { color: var(--ink2); font-weight: 450; }
-#kidlist > li > :last-child { justify-self: start; }
+#kidlist > li > :nth-last-child(2) { justify-self: start; }
 #kids { container: kids / inline-size; }
 @container kids (max-width: 560px) {
-  #kidlist { grid-template-columns: auto minmax(0, 1fr) auto; }
+  #kidlist { grid-template-columns: auto minmax(0, 1fr) auto auto; }
   #kidlist li { row-gap: 5px; padding-block: 9px; }
   #kidlist .t { display: block; grid-column: 2; }
   #kidlist .t small { margin-right: 4px; }
   #kidlist :is(.tile, .t + *) { grid-row: 1 / 3; }
   #kidlist .t + * { grid-column: 3; }
-  #kidlist > li > :last-child { grid-area: 2 / 2; }
+  #kidlist > li > :nth-last-child(2) { grid-area: 2 / 2; }
+  #kidlist .ways { grid-area: 1 / 4 / 3; }
 }
 #kids:has(#kidlist) .kids { border-radius: 18px 18px 0 0; }
 #kids:has(#kidlist) + #addkid .addkid { margin: 0; padding: 0 6px 6px; border-radius: 0 0 18px 18px; background: var(--soft); }
@@ -480,8 +482,11 @@ button.box > .ic { position: absolute; right: 12px; top: 12px; color: var(--ink3
 .comment + .comment { margin-top: 18px; }
 .comment .by { grid-column: 2; display: flex; align-items: baseline; gap: 8px; margin: 4px 0 6px; font-size: 13px; }
 .comment .by b { font-size: 14px; font-weight: 600; }
+.comment .by .link { font-size: 13px; }
+.comment .by time { margin-right: auto; }
+.comment > .change { grid-column: 2; min-width: 0; }
 .comment > .av { grid-row: 1 / span 2; }
-.comment .rich { grid-column: 2; justify-self: start; max-width: 100%; padding: 12px 16px; border-radius: 6px 18px 18px 18px; background: var(--soft); }
+.comment > .rich { grid-column: 2; justify-self: start; max-width: 100%; padding: 12px 16px; border-radius: 6px 18px 18px 18px; background: var(--soft); }
 .note { padding: 14px 16px; border-radius: 16px; background: var(--soft); color: var(--ink2); }
 
 .rich { font-size: 15px; line-height: 1.62; }
@@ -521,6 +526,12 @@ button.box > .ic { position: absolute; right: 12px; top: 12px; color: var(--ink3
 .menu .opts .av { width: 28px; height: 28px; font-size: 11px; }
 .menu .opts .ic { margin-left: auto; color: var(--blue); stroke-width: 2.2; }
 .menu .hint { padding: 10px 12px; color: var(--ink3); }
+.menu .stop { color: var(--stop); }
+.menu .kind { width: 100%; height: 40px; margin-bottom: 6px; padding: 0 12px; border: 0; border-radius: 13px; background: var(--soft); color: var(--ink); font: inherit; font-weight: 500; }
+.menu:has(.wide) { width: min(440px, 100vw - 16px); }
+.menu .wide button { padding-block: 7px; text-align: left; }
+.menu .wide small { flex: none; color: var(--ink3); font-variant-numeric: tabular-nums; }
+.menu .wide .w { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-width: 0; overflow: hidden; line-height: 1.35; }
 
 /* ── Toast ── */
 .toast { position: fixed; left: 50%; bottom: 24px; z-index: 12; display: flex; align-items: center; gap: 14px; max-width: min(580px, calc(100vw - 32px)); min-height: 50px; padding: 8px 8px 8px 22px; border-radius: 999px; background: var(--lens-toast); backdrop-filter: var(--blur); color: var(--toast-ink); font-weight: 500; box-shadow: var(--float); opacity: 0; transform: translate(-50%, 40px) scale(.7); visibility: hidden; transition: opacity var(--short) var(--ease-out), transform var(--short) var(--ease-out), visibility 0s var(--short); }
@@ -581,6 +592,8 @@ button.box > .ic { position: absolute; right: 12px; top: 12px; color: var(--ink3
 .askbox .typed input:focus { outline: 2.5px solid var(--blue); }
 .askbox p { margin-top: -6px; font-size: 13px; }
 .askbox .ends { flex-wrap: wrap; margin-top: 4px; }
+.askbox .bare { grid-template-columns: auto minmax(0, 1fr); }
+.askbox .btn.stop { background: var(--stop); color: var(--card); }
 
 /* ── Picture, enlarged ── */
 .zoom { width: 100vw; height: 100vh; max-width: none; max-height: none; padding: 24px; border: 0; background: none; cursor: zoom-out; }
@@ -701,6 +714,30 @@ textarea:focus, .typed input:focus { background: var(--card); outline: 2.5px sol
 .addkid .field { height: 42px; border-radius: 14px; background: var(--soft); }
 .addkid .field input { flex: 1; }
 .panel h3 .link { margin-left: 2px; font-size: 14px; letter-spacing: 0; }
+
+/* ── Small ways on a row: a cross, a grip to drag it by ── */
+.x { position: relative; display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: var(--ink3); }
+.x .ic { width: 12px; height: 12px; }
+.x:hover { background: var(--soft2); color: var(--stop); }
+.kids li:hover .x:hover { background: var(--card); }
+.x:active { transform: scale(1.08); }
+.ways { display: flex; align-items: center; justify-content: flex-end; }
+.blm-jx-reorder { position: relative; width: 22px; height: 30px; border-radius: 9px; background: radial-gradient(circle, var(--ink3) 1.2px, transparent 1.6px) 0 0 / 5px 5px content-box; padding: 7px 6px 8px; opacity: .6; cursor: grab; touch-action: none; }
+.kids li:hover .blm-jx-reorder, .blm-jx-reorder:focus-visible { opacity: 1; }
+.reordering > li { transition: transform var(--short) var(--ease-move); }
+.reordering > li.dragging { z-index: 2; background: var(--card); box-shadow: var(--float); transition: none; }
+.reordering .blm-jx-reorder { cursor: grabbing; }
+.tops { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.tops .btn, .customs .btn { height: 36px; background: var(--soft); box-shadow: none; }
+.tops .btn:hover, .customs .btn:hover { background: var(--soft2); }
+.customs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.people li > .who { flex: 1; }
+.people .who > span:last-child { display: block; }
+.files li { position: relative; }
+.files .x { position: absolute; top: 8px; right: 8px; background: var(--card); box-shadow: 0 1px 4px var(--hair); }
+.addkid .link { flex: none; font-size: 13px; }
+#addkid .field:has(.link:focus) { outline: none; background: var(--soft); }
+.pane .kids .t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.4; }
 
 /* ── What the Activity tab shows ── */
 .shows { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-bottom: 20px; }

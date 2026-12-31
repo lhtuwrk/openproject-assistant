@@ -423,7 +423,8 @@ shadows and motion are named at the top of `worklist.css`, light then dark, and 
 - Fields are iOS grouped lists: a small upper-case heading, a card, name left, value right, in a
   narrow column beside the text from 700 px of room.
 - Everything is changed by clicking it: a value opens its list or small form in the menu, the title
-  and the description are edited where they stand. The description and comments have a format bar
+  and the description are edited where they stand. Your own comments have an Edit link beside
+  their date. The description and comments have a format bar
   and look while editing as they do when read. A change shows at once and offers Undo; if OpenProject
   refuses, it goes back in red with the reason. Nothing typed is lost by leaving.
 - Status colours: grey to do, cobalt in progress, amber in test or review, green done, red rejected;
@@ -445,6 +446,10 @@ shadows and motion are named at the top of `worklist.css`, light then dark, and 
   the reader goes on to other stories.
 - Resolving or closing a story with open subtasks, or one that lacks its Fixed in version, asks first, in one
   small dialog (`worklist-resolve.js`); the same switches in Settings as for OpenProject's own pages.
+- What OpenProject lets this reader do with a story is there and nothing else: a faint cross on a file, relation,
+  watcher or subtask that may go, a grip on subtasks to put them in order (this browser only, shared with the other
+  styles), Add buttons on top of their tab, the rest behind ⋯ (`worklist-story.js`). What can be put back is done at
+  once and offers Undo; what can't (deleting) asks first, with Cancel in focus.
 - In a text, @ opens the project's people and # with a number or words of a title finds stories, in a menu at
   the caret (`worklist-mention.js`). Story titles there get two lines; the caret never leaves the text.
 - Spent time is logged, not written: Log time in the sheet's bar, T, or a click on the field opens one

@@ -16,9 +16,9 @@
 // a refresh costs nothing when nothing did. flip() and makeRoom() let whatever moved glide there.
 
 import {
-  fetchWorkPackage, fetchSubtasksOf, fetchSchema, fetchWorkPackageActivities, fetchRelations, fetchAttachments, fetchWatchers, fetchEditForm,
+  fetchWorkPackage, fetchRawWorkPackages, fetchSubtasksOf, fetchSchema, fetchWorkPackageActivities, fetchRelations, fetchAttachments, fetchWatchers, fetchEditForm,
   fetchAvailableAssignees, fetchMentionable, searchWorkPackages, fetchUserAvatar, fetchUserName, fetchBacklogBlob, fetchActiveProjects, fetchTaskTypeHref, patchWorkPackage, createWorkPackage,
-  postComment, markNotificationsRead, idFromHref, parseIsoHours, fetchTimeEntryForm, createTimeEntry, deleteTimeEntry,
+  postComment, updateComment, markNotificationsRead, idFromHref, parseIsoHours, fetchTimeEntryForm, createTimeEntry, deleteTimeEntry,
 } from '../shared/api.js';
 import { requireHost } from '../shared/config.js';
 import { cachedMe, initials, avatarHue, todayStr } from '../shared/me.js';
@@ -27,6 +27,7 @@ import { openEditor, prepare } from './worklist-editor.js';
 import { createUploads } from './worklist-upload.js';
 import { beforeStatus, RULES } from './worklist-resolve.js';
 import { createNav } from './worklist-nav.js';
+import { createStory } from './worklist-story.js';
 import { queryView, backlogsView, inboxView, readSchema } from './worklist-sources.js';
 
 const HOST = await requireHost();
@@ -604,10 +605,11 @@ function placeSel(glide) {
 /** One story changed: its row, the panel, and its line under a parent story. */
 function repaint(id) {
   if (view && rowEls.has(id)) rowEl(id);
-  if (at.wp === id) put($('acts'), actsHtml(wps.get(id)));
+  if (at.wp === id) { put($('acts'), actsHtml(wps.get(id))); put($('made'), madeHtml(wps.get(id))); }
   const parent = idFromHref(wps.get(id)._links.parent?.href);
   if (view && rowEls.has(parent)) rowEl(parent);   // its bar counts this one
   if (kidsOf.get(at.wp)?.includes(id)) paintKids(at.wp);
+  if (shownTab() === 'relations' && extras.get(at.wp)?.relations?.some(r => r.id === id)) paintTabs();
 }
 
 // ─── The story panel ──────────────────────────────────────────────────────────
@@ -621,7 +623,8 @@ function actsHtml(wp) {
   return box('Status', v(`${glyph(status)}<span>${esc(status)}</span>`), 'status')
     + box('Assignee', v(who ? personHtml(wp._links.assignee.href, who) : NOBODY), 'assignee')
     + box('Priority', v(p ? `${prio(p)}<span>${esc(p)}</span>` : NONE), 'priority')
-    + box('Story points', v(wp.storyPoints == null ? NONE : `<span>${esc(wp.storyPoints)}</span>`), 'storyPoints');
+    + box('Story points', v(wp.storyPoints == null ? NONE : `<span>${esc(wp.storyPoints)}</span>`), 'storyPoints')
+    + (wp._links.customActions?.length ? `<div class="customs">${wp._links.customActions.map(a => `<button type="button" class="btn" data-act="custom" data-href="${esc(a.href)}">${esc(clean(a.title))}</button>`).join('')}</div>` : '');
 }
 const IN_TILES = new Set(['status', 'assignee', 'priority', 'storyPoints']);
 let showEmpty = false;
@@ -659,11 +662,19 @@ function fieldsHtml(wp) {
   return `${groups}${empty ? `<button type="button" class="link" data-act="empty" data-k="empty" aria-expanded="${showEmpty}">${showEmpty ? 'Hide' : 'Show'} ${plural(empty, 'empty field')}</button>` : ''}`;
 }
 
+/** Where the story belongs, and who wrote it when. */
+function madeHtml(wp) {
+  const up = wp._links.parent, can = wp._links.changeParent;
+  const part = up?.href ? `<span>Part of <button type="button" class="link" data-open="${esc(idFromHref(up.href))}" data-k="parent">${esc(clean(up.title) || `#${idFromHref(up.href)}`)}</button>${can ? ` <button type="button" class="link" data-act="parent" data-k="reparent" aria-haspopup="true">Change</button>` : ''}</span>`
+    : can ? '<span><button type="button" class="link" data-act="parent" data-k="reparent" aria-haspopup="true">Set parent</button></span>' : '';
+  return `${part}<span>Created by ${esc(titleOf(wp, 'author') || 'unknown')} on ${esc(textOf(wp, 'createdAt'))}</span><span>Updated ${esc(textOf(wp, 'updatedAt'))}</span>`;
+}
+
 function paintPanel() {
   const id = at.wp, wp = wps.get(id);
   put($('pid'), `<button type="button" data-act="copy" data-k="copy" title="Copy link">#${id}</button>`);
   $('pfull').href = `${HOST}${fullUrl(id)}`;
-  $('plog').disabled = !wp;
+  $('plog').disabled = $('extra').disabled = !wp;
   const ids = view ? order() : [], i = ids.indexOf(id);
   $('ptop').querySelector('[data-act="prev"]').disabled = i < 1;
   $('ptop').querySelector('[data-act="next"]').disabled = i < 0 || i === ids.length - 1;
@@ -674,8 +685,7 @@ function paintPanel() {
   if (at.full) tell({ type: 'title', title: wp ? `#${id} ${wp.subject}` : `#${id}` });
   paintTabs();
   if (!wp) { for (const x of ['made', 'acts', 'fields', 'desc', 'kids']) put($(x), ''); return; }
-  const parent = wp._links.parent;
-  put($('made'), `${parent?.href ? `<span>Part of <button type="button" class="link" data-open="${esc(idFromHref(parent.href))}" data-k="parent">${esc(clean(parent.title) || `#${idFromHref(parent.href)}`)}</button></span>` : ''}<span>Created by ${esc(titleOf(wp, 'author') || 'unknown')} on ${esc(textOf(wp, 'createdAt'))}</span><span>Updated ${esc(textOf(wp, 'updatedAt'))}</span>`);
+  put($('made'), madeHtml(wp));
   put($('acts'), actsHtml(wp));
   put($('fields'), fieldsHtml(wp));
   const schema = wp._links.schema?.href;
@@ -686,15 +696,24 @@ function paintPanel() {
 
 function paintKids(id) {
   if (at.wp !== id) return;
-  put($('addkid'), wps.get(id)?._links.addChild ? `<form class="addkid" data-form="kid"><label class="field">${icon('i-plus')}<input name="subject" placeholder="Add a subtask, then Enter" aria-label="New subtask" autocomplete="off"></label></form>` : '');
-  const kids = (kidsOf.get(id) ?? []).map(k => wps.get(k));
+  put($('addkid'), wps.get(id)?._links.addChild ? `<form class="addkid" data-form="kid"><label class="field">${icon('i-plus')}<input name="subject" placeholder="Add a subtask, then Enter" aria-label="New subtask" autocomplete="off"><button type="button" class="link" data-act="adopt" data-k="adopt" aria-haspopup="true" title="Make an existing story a subtask of this one">Add existing</button></label></form>` : '');
+  if (rows.dragging()) return;   // drawn again once the row is let go
+  const kids = rows.orderedKids(id, (kidsOf.get(id) ?? []).map(k => ({ id: k }))).map(k => wps.get(k.id)).filter(Boolean);
   if (!kids.length) { put($('kids'), wps.get(id)?._links.addChild ? '<h3>Subtasks</h3>' : ''); return; }
   const done = kids.filter(k => statusTone(titleOf(k, 'status')) === 'done').length;
   if (!$('kidlist')) put($('kids'), '<h3><span id="kidcount"></span><span class="meter" aria-hidden="true"><i></i></span></h3><ul class="kids" id="kidlist"></ul>');
   $('kidcount').textContent = `Subtasks · ${done} of ${kids.length} done`;
   $('kids').querySelector('.meter i').style.transform = `scaleX(${done / kids.length})`;
-  put($('kidlist'), kids.map(k => `<li${statusTone(titleOf(k, 'status')) === 'done' ? ' class="past"' : ''}>${tile(titleOf(k, 'type'))}<button type="button" class="t" data-open="${k.id}" data-k="k-${k.id}"><small>${k.id}</small> ${esc(k.subject)}</button>${assigneeHtml(k)}${statusHtml(k)}</li>`).join(''));
+  const list = $('kidlist'), a = document.activeElement, held = list.contains(a) && a.matches('.blm-jx-reorder') ? a.dataset.kid : null;
+  $('kids').dataset.wp = id;
+  const drawn = put(list, kids.map(k => `<li data-row="${k.id}"${statusTone(titleOf(k, 'status')) === 'done' ? ' class="past"' : ''}>${tile(titleOf(k, 'type'))}<button type="button" class="t" data-open="${k.id}" data-k="k-${k.id}"><small>${k.id}</small> ${esc(k.subject)}</button>${assigneeHtml(k)}${statusHtml(k)}<span class="ways">${k._links.delete ? crossHtml('unkid', 'kid', k.id, `Delete #${k.id}`) : ''}</span></li>`).join(''));
+  if (!drawn || kids.length < 2) return;
+  kids.forEach((k, i) => list.children[i].querySelector('.ways').prepend(rows.reorderHandle({ id: String(k.id), subject: k.subject }, i, kids.length)));
+  if (held) list.querySelector(`.blm-jx-reorder[data-kid="${held}"]`)?.focus({ preventScroll: true });
 }
+/** Subtasks in the reader's own order, the same as in the other styles: OpenProject keeps none, so it stays in this browser. */
+const rows = globalThis.blmChildRows.create({ apiBase: HOST, writeHeaders: () => ({}), onChange: () => { if (at.wp) paintKids(at.wp); } });
+const crossHtml = (act, key, value, label) => `<button type="button" class="x" data-act="${act}" data-${key}="${esc(value)}" aria-label="${esc(label)}" title="${esc(label)}">${icon('i-close')}</button>`;
 
 // ─── The sheet's tabs ─────────────────────────────────────────────────────────
 
@@ -710,7 +729,8 @@ function paintTabs() {
   if (now === 'overview') return;
   $('pane').setAttribute('aria-labelledby', `tab-${now}`);
   const list = x?.[now];
-  if (put($('panelist'), !x ? '<p class="note" aria-busy="true">Loading…</p>' : list === null ? `<p class="note">${TAB_NAME[now]} couldn't be read.</p>` : `${PANE_TOP[now]?.(wps.get(at.wp)) ?? ''}${list.length ? PANE[now](list) : `<p class="note">${NOTHING[now]}</p>`}`)) loadPictures($('panelist'));
+  if ($('panelist').querySelector('.editor')) return;   // a comment is being changed
+  if (put($('panelist'), !x ? '<p class="note" aria-busy="true">Loading…</p>' : list === null ? `<p class="note">${TAB_NAME[now]} couldn't be read.</p>` : `${PANE_TOP[now]?.(wps.get(at.wp)) ?? ''}${list.length ? PANE[now](list, wps.get(at.wp)) : `<p class="note">${NOTHING[now]}</p>`}`)) loadPictures($('panelist'));
 }
 new ResizeObserver(([e]) => {
   const on = at.full && e.contentRect.width >= 1280;
@@ -722,8 +742,10 @@ new ResizeObserver(([e]) => {
 
 const PANE_TOP = {
   files: wp => wp?._links.addAttachment ? `<label class="dropzone"><input type="file" multiple data-upload data-k="upload" class="sr">${icon('i-rise')}<span><b>Choose files</b> or drop them anywhere on this story</span></label>` : '',
+  relations: wp => wp?._links.addRelation ? `<p class="tops"><button type="button" class="btn" data-act="relate" data-k="relate" aria-haspopup="true">${icon('i-plus')}Add a relation</button></p>` : '',
+  watchers: wp => { const l = wp?._links ?? {}; return l.watch || l.unwatch || l.addWatcher ? `<p class="tops">${l.unwatch || l.watch ? `<button type="button" class="btn" data-act="watch" data-k="watch">${l.unwatch ? 'Stop watching' : 'Watch this story'}</button>` : ''}${l.addWatcher ? `<button type="button" class="btn" data-act="addwatcher" data-k="addwatcher" aria-haspopup="true">${icon('i-plus')}Add someone</button>` : ''}</p>` : ''; },
 };
-const drafts = new Map();   // "c" or "d" + story id -> a comment or description not saved yet: { html } or { raw }
+const drafts = new Map();   // "c" or "d" + story id, or "e" + comment id -> a new comment, description or changed comment not saved yet: { html } or { raw }
 const NOTHING = { activity: 'Nothing has happened here yet.', files: 'No files.', relations: 'No relations.', watchers: 'Nobody is watching.' };
 const RELATION = { relates: 'Relates to', duplicates: 'Duplicates', duplicated: 'Duplicated by', blocks: 'Blocks', blocked: 'Blocked by', precedes: 'Precedes', follows: 'Follows', includes: 'Includes', partof: 'Part of', requires: 'Requires', required: 'Required by' };
 const size = n => n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
@@ -742,22 +764,24 @@ function activityHtml(list) {
   return bar + (now.length ? entries(shows.tab === 'history' ? now.map(c => ({ ...c, html: '' })) : shows.tab === 'comments' ? now.map(c => ({ ...c, changes: [] })) : now) : `<p class="note">${shows.tab === 'comments' ? 'No comments yet.' : shows.tab === 'history' ? 'Nothing has changed yet.' : 'Only automatic updates so far.'}</p>`);
 }
 function setShows(to) {
+  dropRecomment();
   shows = { ...shows, ...to };
   chrome.storage.local.set({ [ACTIVITY_KEY]: shows }).catch(() => {});
   const bar = () => $('panelist').querySelector('.shows .tabs'), was = chosenBox(bar());
   paintTabs();
   flowTo(bar(), was);
 }
-const entries = list => list.map(c => `<article class="comment${c.html ? '' : ' small'}">${face(c.user, c.by)}<div class="by"><b>${esc(c.by)}</b><time class="quiet" datetime="${esc(c.at)}">${esc(textOf(c, 'at'))}</time></div>${c.html ? `<div class="rich">${c.html}</div>` : ''}${c.changes.length ? `<ul class="changes">${c.changes.map(d => `<li>${d}</li>`).join('')}</ul>` : ''}</article>`).join('');
+const entries = list => list.map(c => `<article class="comment${c.html ? '' : ' small'}">${face(c.user, c.by)}<div class="by"><b>${esc(c.by)}</b><time class="quiet" datetime="${esc(c.at)}">${esc(textOf(c, 'at'))}</time>${c.can && c.html ? `<button type="button" class="link" data-act="recomment" data-comment="${c.id}" data-k="c-${c.id}" aria-label="Edit this comment">Edit</button>` : ''}${c.html && !c.auto && wps.get(at.wp)?._links.addComment ? `<button type="button" class="link" data-act="quote" data-comment="${c.id}" data-k="q-${c.id}" aria-label="Quote this comment">Quote</button>` : ''}</div>${c.html ? `<div class="rich">${c.html}</div>` : ''}${c.changes.length ? `<ul class="changes">${c.changes.map(d => `<li>${d}</li>`).join('')}</ul>` : ''}</article>`).join('');
 const PANE = {
   activity: activityHtml,
-  files: list => `<ul class="files">${list.map(a => { const pic = a.type.startsWith('image/'); return `<li>${pic ? `<span class="rich"><img data-blob="${esc(a.href)}" alt="${esc(a.name)}"></span>` : `<span class="doc">${icon('i-file')}</span>`}<a href="${HOST}${esc(a.href)}" target="_blank" rel="noopener">${esc(a.name)}</a><small>${[size(a.size), clean(a.author), a.created && DAY.format(new Date(a.created))].filter(Boolean).map(esc).join(' · ')}</small></li>`; }).join('')}</ul>`,
-  relations: list => Object.entries(Object.groupBy(list, r => r.kind)).map(([kind, rs]) => `<h4>${esc(kind)}</h4><ul class="kids">${rs.map(r => `<li><button type="button" class="t" data-open="${esc(r.id)}" data-k="r-${esc(r.id)}"><small>${esc(r.id)}</small> ${esc(r.title)}</button></li>`).join('')}</ul>`).join(''),
-  watchers: list => `<ul class="kids">${list.map(w => `<li>${personHtml(w._links.self.href, clean(w.name))}</li>`).join('')}</ul>`,
+  files: list => `<ul class="files">${list.map(a => { const pic = a.type.startsWith('image/'); return `<li>${pic ? `<span class="rich"><img data-blob="${esc(a.href)}" alt="${esc(a.name)}"></span>` : `<span class="doc">${icon('i-file')}</span>`}${a.deletable ? crossHtml('unfile', 'file', a.id, `Delete ${a.name}`) : ''}<a href="${HOST}${esc(a.href)}" target="_blank" rel="noopener">${esc(a.name)}</a><small>${[size(a.size), clean(a.author), a.created && DAY.format(new Date(a.created))].filter(Boolean).map(esc).join(' · ')}</small></li>`; }).join('')}</ul>`,
+  relations: list => Object.entries(Object.groupBy(list, r => r.kind)).map(([kind, rs]) => `<h4>${esc(kind)}</h4><ul class="kids">${rs.map(r => { const w = wps.get(r.id); return `<li>${w ? tile(titleOf(w, 'type')) : ''}<button type="button" class="t" data-open="${esc(r.id)}" data-k="r-${esc(r.id)}" title="${esc(w?.subject ?? r.title)}"><small>${esc(r.id)}</small> ${esc(w?.subject ?? r.title)}</button>${w ? statusHtml(w) : ''}${r.deletable ? crossHtml('unrelate', 'rel', r.rid, `Remove the relation to #${r.id}`) : ''}</li>`; }).join('')}</ul>`).join(''),
+  watchers: (list, wp) => `<ul class="kids people">${list.map(w => `<li>${personHtml(w._links.self.href, clean(w.name))}${wp?._links.removeWatcher ? crossHtml('unwatcher', 'watcher', w.id, `${clean(w.name)} stops watching`) : ''}</li>`).join('')}</ul>`,
 };
 
 function showTab(tab, focus) {
   if (tab === shownTab()) return;
+  dropRecomment();
   const was = chosenBox($('tabs')), side = Math.sign(TABS.indexOf(tab) - TABS.indexOf(shownTab()));
   at.tab = tab;
   paintTabs();
@@ -786,13 +810,17 @@ function loadExtras(id) {
       or(fetchWorkPackageActivities(id).then(all => Promise.all(all.reverse().map(async c => {
         const href = c._links?.user?.href, user = idFromHref(href);
         loadAvatar(user);
-        return { by: (href && await nameOf(href)) || 'Unknown', user, at: c.createdAt, auto: /^[\s_*]*updated automatically\b/i.test(c.comment?.raw ?? ''), html: (c.comment?.raw ?? '').trim() ? rich(c.comment.html) : '', changes: (c.details ?? []).map(d => safeHtml(d.html, HOST)) };
+        return { id: c.id, can: !!c._links?.update, raw: c.comment?.raw ?? '', source: c.comment?.html ?? '', by: (href && await nameOf(href)) || 'Unknown', user, at: c.createdAt, auto: /^[\s_*]*updated automatically\b/i.test(c.comment?.raw ?? ''), html: (c.comment?.raw ?? '').trim() ? rich(c.comment.html) : '', changes: (c.details ?? []).map(d => safeHtml(d.html, HOST)) };
       })))),
       or(fetchAttachments(id)),
-      or(fetchRelations(id).then(all => all.map(r => {
+      or(fetchRelations(id).then(async all => {
+        const far = [...new Set(all.map(r => idFromHref((idFromHref(r._links.from.href) === id ? r._links.to : r._links.from).href)))].filter(x => !wps.has(x));
+        if (far.length) for (const w of await fetchRawWorkPackages(far).catch(() => [])) wps.set(String(w.id), w);   // for their status
+        return all;
+      }).then(all => all.map(r => {
         const mine = idFromHref(r._links.from.href) === id, other = mine ? r._links.to : r._links.from;
         const kind = mine ? r.type : r.reverseType ?? r.type;
-        return { kind: RELATION[kind] ?? r.name ?? kind, id: idFromHref(other.href), title: clean(other.title) };
+        return { kind: RELATION[kind] ?? r.name ?? kind, type: kind, rid: r.id, description: r.description, deletable: !!r._links.delete, id: idFromHref(other.href), title: clean(other.title) };
       }))),
       or(fetchWatchers(id)),
     ]);
@@ -820,6 +848,7 @@ function showStory(id) {
   clearTimeout(extrasTimer);
   $('desc').querySelector('.editor')?.remove();   // an editor belongs to the story it was opened on; what was written stays in drafts
   delete $('desc')._html;
+  dropRecomment();
   if (!id) { if (!opening) closeSheet(); placeSel(false); if (view) roving(); return; }
   rowEls.get(id)?.setAttribute('aria-current', 'true');
   if (opening) {
@@ -995,7 +1024,7 @@ function showMenu(anchor) {
   let from = '';
   const place = () => {
     const h = menu.offsetHeight, up = a.bottom + h + 16 > innerHeight && a.top > h;
-    const x = Math.max(8, Math.min(a.left, innerWidth - 284));
+    const x = Math.max(8, Math.min(a.left, innerWidth - menu.offsetWidth - 8));
     const y = up ? a.top - h - 6 : Math.max(8, Math.min(a.bottom + 6, innerHeight - h - 8));
     const ox = Math.max(0, a.left + a.width / 2 - x), oy = up ? h : 0, sx = Math.min(1, Math.max(.2, a.width / menu.offsetWidth)), sy = Math.min(1, Math.max(.1, a.height / h));
     menu.style.setProperty('--from', `${ox}px ${up ? '100%' : '0'}`);
@@ -1304,6 +1333,26 @@ function describe(e) {
   if (spot && node && path.length) { const s = getSelection(); try { s.collapse(node, Math.min(spot.offset, node.nodeType === 3 ? node.length : node.childNodes.length)); } catch { ed.place(ed.page); } } else if (!ed.page.hidden) ed.place(ed.page);
 }
 
+/** Starts or goes on with a new comment, with someone's words in it. */
+function quote(b) {
+  const c = extras.get(at.wp).activity.find(x => String(x.id) === b.dataset.comment), box = $('composer');
+  if (!box.querySelector('.editor')) writeComment();
+  const page = box.querySelector('.page'), source = box.querySelector('.source');
+  if (page.hidden) {
+    source.value = `${source.value.trimEnd()}${source.value.trim() ? '\n\n' : ''}${c.by} wrote:\n\n${c.raw.replace(/^/gm, '> ')}\n\n`;
+    source.dispatchEvent(new Event('input'));
+    source.focus();
+  } else {
+    if (page.classList.contains('blank')) page.replaceChildren();
+    page.insertAdjacentHTML('beforeend', `<p>${esc(c.by)} wrote:</p><blockquote>${c.html}</blockquote><p><br></p>`);
+    loadPictures(page);
+    page.dispatchEvent(new Event('input'));   // kept as a draft, like anything typed
+    page.focus();
+    getSelection().collapse(page.lastElementChild, 0);
+  }
+  box.scrollIntoView({ block: 'nearest' });
+}
+
 /** The box for a new comment: one line until it is wanted. */
 function paintComposer() {
   const id = at.wp, box = $('composer'), wanted = shownTab() === 'activity' && !!wps.get(id)?._links.addComment;
@@ -1319,6 +1368,34 @@ function writeComment() {
     onDraft: d => { if (d) drafts.set(`c${id}`, d); else drafts.delete(`c${id}`); },
     onCancel: rest,
     async onSave(raw) { await postComment(id, raw); drafts.delete(`c${id}`); rest(); await loadExtras(id); },
+  }).focus();
+}
+
+/** Takes an editor out of the comments; what was written stays in drafts. */
+function dropRecomment() {
+  const e = $('panelist').querySelector('.editor');
+  if (e) { e.remove(); delete $('panelist')._html; }
+}
+/** One of your own comments, changed where it stands. */
+function recomment(b) {
+  const id = at.wp, c = extras.get(id).activity.find(x => String(x.id) === b.dataset.comment), key = `e${c.id}`;
+  if ($('panelist').querySelector('.editor')) { dropRecomment(); paintTabs(); b = $('panelist').querySelector(`[data-comment="${c.id}"]`); }
+  const show = saved => { Object.assign(extras.get(id)?.activity?.find(x => x.id === c.id) ?? c, { raw: saved.comment.raw, source: saved.comment.html, html: rich(saved.comment.html) }); if (at.wp === id) paintTabs(); };
+  const host = Object.assign(document.createElement('div'), { className: 'change' });
+  b.closest('.comment').querySelector('.rich').replaceWith(host);
+  b.hidden = true;
+  const was = c.raw, done = () => { if (at.wp === id) { dropRecomment(); paintTabs(); $('panelist').querySelector(`[data-comment="${c.id}"]`)?.focus({ preventScroll: true }); } };
+  openEditor(host, {
+    ...editorKit, id, raw: c.raw, html: c.source, draft: drafts.get(key), label: 'Comment', hint: 'Write a comment',
+    onDraft: d => { if (d) drafts.set(key, d); else drafts.delete(key); },
+    onCancel: done,
+    async onSave(raw) {
+      const saved = await updateComment(c.id, raw);
+      drafts.delete(key);
+      done();
+      show(saved);
+      toast('Comment changed', { label: 'Undo', run: () => updateComment(c.id, was).then(show, x => toast(`Couldn't undo: ${x.message}`)) });
+    },
   }).focus();
 }
 
@@ -1489,6 +1566,39 @@ function toast(text, action = null) {
   wait();
 }
 
+// ─── The rest of what a story can do ──────────────────────────────────────────
+
+/** What the tabs show, read again after a change: a read already under way may have started before it. */
+const reload = async id => { await loadingExtras.get(id); if (at.wp === id) loadExtras(id); else extras.delete(id); };
+/** Moves a story under another one. The lists of subtasks on both sides are read again. */
+function setParent(id, to) {
+  const homes = [idFromHref(wps.get(id)._links.parent?.href), idFromHref(to.href)];
+  const again = () => queue.get(id).then(() => { for (const p of homes) if (p) kidsOf.delete(p); if (homes.includes(at.wp)) reload(at.wp); });
+  const undo = wps.get(id)._links.parent ?? { href: null };
+  change(id, { _links: { parent: to } }, { undo: false });
+  again();
+  toast(to.href ? `#${id} is part of #${idFromHref(to.href)}` : `#${id} has no parent`, { label: 'Undo', run: () => { change(id, { _links: { parent: { href: undo.href ?? null, title: undo.title } } }, { undo: false }); again(); } });
+}
+/** A deleted story leaves the page. */
+function gone(id) {
+  for (const [p, kids] of kidsOf) if (kids.includes(id)) kidsOf.set(p, kids.filter(k => k !== id));
+  if (at.wp === id) {
+    if (at.full && !view) { goTo(sessionStorage.getItem('last') ?? urlOf(null)); return; }
+    if (at.full) leaveFull();
+    go(null);
+  }
+  if (view) flip(() => { for (const g of view.groups) if (g.ids.includes(id)) { g.ids = g.ids.filter(i => i !== id); g.count--; view.total--; } render(); });
+  if (at.wp) { paintKids(at.wp); reload(at.wp); }
+  if (view) load();
+}
+const story = createStory({
+  $, esc, icon, HOST, RELATION, showMenu, toast, personHtml, storyHtml: editorKit.storyHtml, wps, extras, kidsOf, setParent, reload, gone,
+  now: () => at.wp, me: () => me?.id,
+  link: (id, tail) => `${HOST}${at.page === 'list' ? at.base : '/work_packages'}/${id}/${tail}`,
+  repaint: id => { if (at.wp === id) paintTabs(); },
+  fresh: id => fetchWorkPackage(id).then(wp => { if (busy.has(id)) return; wps.set(id, wp); if (view && rowEls.has(id)) rowEl(id); if (at.wp === id) paintPanel(); if (view) load(); }, () => {}),
+});
+
 // ─── Going from page to page ──────────────────────────────────────────────────
 
 // Keep in step with ROUTE in content/native-boot.js: these pages open right here, without a page load.
@@ -1528,6 +1638,9 @@ const ACT = {
   retitle: () => retitle(),
   describe: () => describe(),
   say: writeComment,
+  quote,
+  ...story,
+  recomment,
   read: b => markRead([b.dataset.wp]),
   readall: () => markRead(view.groups.flatMap(g => g.ids)),
   close: closeStory,

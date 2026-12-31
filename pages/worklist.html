@@ -40,6 +40,7 @@
     <symbol id="i-file" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3"/></symbol>
     <symbol id="i-left" viewBox="0 0 16 16"><path d="M10 4 6 8l4 4"/></symbol>
     <symbol id="i-pen" viewBox="0 0 16 16"><path d="M3 13l.7-3L10.6 3.1a1.2 1.2 0 0 1 1.7 0l.6.6a1.2 1.2 0 0 1 0 1.7L6 12.3z"/></symbol>
+    <symbol id="i-more" viewBox="0 0 16 16"><path d="M3.500 8h.1M8 8h.1M12.500 8h.1" stroke-width="2.400"/></symbol>
     <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></symbol>
     <symbol id="m-burger" viewBox="0 0 16 16"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></symbol>
     <symbol id="m-grid" viewBox="0 0 16 16"><path d="M3 3h2.4v2.4H3zM6.8 3h2.4v2.4H6.8zM10.6 3H13v2.4h-2.4zM3 6.8h2.4v2.4H3zM6.8 6.8h2.4v2.4H6.8zM10.6 6.8H13v2.4h-2.4zM3 10.6h2.4V13H3zM6.8 10.6h2.4V13H6.8zM10.6 10.6H13V13h-2.4z" fill="currentColor" stroke="none"/></symbol>
@@ -118,6 +119,7 @@
         <button type="button" class="btn icon" data-act="next" aria-label="Next story" title="Next story (J)"><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
         <button type="button" class="btn icon" id="wide" data-act="wide" aria-label="Full width" aria-pressed="false" title="Full width (F)"><svg class="ic" aria-hidden="true"><use href="#i-wide"/></svg></button>
         <a class="btn" id="pfull" data-act="full" title="Full story (O, or double-click its row)">Full story</a>
+        <button type="button" class="btn icon" id="extra" data-act="extra" aria-haspopup="true" aria-label="More" title="Duplicate, move, delete"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button>
         <button type="button" class="btn icon" data-act="close" aria-label="Close story" title="Close (Esc)"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
       </div>
       <div class="pscroll" id="pscroll">
@@ -149,6 +151,7 @@
   <section class="uploads" id="uploads" aria-label="Files being added" hidden></section>
   <div class="toast" id="toast" role="status"></div>
   <script src="../content/quotes.js"></script>
+  <script src="../shared/child-rows.js"></script>
   <script type="module" src="worklist.js"></script>
 </body>
 </html>

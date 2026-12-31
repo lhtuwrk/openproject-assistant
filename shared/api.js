@@ -462,6 +462,28 @@ export async function renderMarkdown(raw, wpId) {
   });
 }
 
+/** Deletes an attachment for good. */
+export function deleteAttachment(id) {
+  return apiWrite('DELETE', `/api/v3/attachments/${id}`);
+}
+
+/** The people who may be made to watch a work package. */
+export async function fetchAvailableWatchers(wpId) {
+  return (await apiFetch(`/api/v3/work_packages/${wpId}/available_watchers?pageSize=1000`))._embedded?.elements ?? [];
+}
+export function addWatcher(wpId, userHref) {
+  return apiWrite('POST', `/api/v3/work_packages/${wpId}/watchers`, { user: { href: userHref } });
+}
+export function removeWatcher(wpId, userId) {
+  return apiWrite('DELETE', `/api/v3/work_packages/${wpId}/watchers/${userId}`);
+}
+
+/** Presses one of the buttons an administrator made (`_links.customActions`) on a work package. */
+export async function runCustomAction(href, wpId) {
+  const { lockVersion } = await apiFetch(`/api/v3/work_packages/${wpId}`);
+  return apiWrite('POST', `${href}/execute`, { lockVersion, _links: { workPackage: { href: `/api/v3/work_packages/${wpId}` } } });
+}
+
 /** The people watching a work package. */
 export async function fetchWatchers(wpId) {
   return (await apiFetch(`/api/v3/work_packages/${wpId}/watchers`))._embedded?.elements ?? [];
@@ -486,6 +508,7 @@ function attachmentRow(a) {
     created: a.createdAt ?? '',
     author:  a._links?.author?.title ?? '',
     href:    `/api/v3/attachments/${a.id}/content`,   // redirects to remote storage when attachments live there
+    deletable: !!a._links?.delete,
   };
 }
 
