@@ -471,7 +471,7 @@ function rowEl(id) {
     rowEls.set(id, el);
   }
   const wp = wps.get(id);
-  if (put(el, cells.map(c => `<div class="cell c-${esc(c.id)}${CELL[c.id] ? '' : ' x'}${RIGHT.test(c.id) ? ' right' : ''}" role="cell"${c.id === 'type' || c.id === 'subject' || c.id === 'read' ? '' : ` title="${esc(textOf(wp, c.id))}"`}>${cellHtml(wp, c)}</div>`).join(''))) {
+  if (put(el, cells.map(c => `<div class="cell c-${esc(c.id)}${CELL[c.id] ? '' : ' txt'}${RIGHT.test(c.id) ? ' right' : ''}" role="cell"${c.id === 'type' || c.id === 'subject' || c.id === 'read' ? '' : ` title="${esc(textOf(wp, c.id))}"`}>${cellHtml(wp, c)}</div>`).join(''))) {
     const texts = cells.map(c => textOf(wp, c.id));
     el._text = [id, wp.subject, ...texts].join(' ').toLowerCase();
     el._long = texts.map(t => t.length);

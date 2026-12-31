@@ -233,7 +233,7 @@ body.loading::before { animation: load 1.1s 300ms var(--ease-move) infinite; }
 .bar2 .track i[data-tone] { background: var(--tone); }
 .c-customField6 .tag:first-child { margin-left: 0; }
 .cell:is(.c-assignee, .c-status) { overflow: visible; }
-.x { color: var(--ink2); font-size: 13px; }
+.txt { color: var(--ink2); font-size: 13px; }
 /* Less room: columns get narrower, down to an icon, before the title does (plan() in worklist.js). Words go softly once
    there is no place for them; screen readers and the tooltip keep them. */
 .colhead .head, .tagn { display: none; }
@@ -253,10 +253,10 @@ body.loading::before { animation: load 1.1s 300ms var(--ease-move) infinite; }
 .row[aria-current] .c-customField6 .tagn { color: var(--on2); }
 
 /* The chosen story: white on cobalt, everything on it follows. */
-.row :is(.name, .x, .tile, .pr, .quiet, .who, .pp, .tag, .bar2) { transition: color var(--micro) var(--ease-out), background-color var(--micro) var(--ease-out); }
+.row :is(.name, .txt, .tile, .pr, .quiet, .who, .pp, .tag, .bar2) { transition: color var(--micro) var(--ease-out), background-color var(--micro) var(--ease-out); }
 .row[aria-current]::before { display: none; }
 .row[aria-current] :is(.name, .who, .edit) { color: var(--on); }
-.row[aria-current] :is(.x, .quiet, .pr, .pp, .bar2, .c-id a) { color: var(--on2); }
+.row[aria-current] :is(.txt, .quiet, .pr, .pp, .bar2, .c-id a) { color: var(--on2); }
 .row[aria-current] .tag { background: var(--glass); color: var(--on); }
 .row[aria-current] .bar2 .track i:not([data-tone]) { background: var(--glass); }
 .row[aria-current] .tile { background: var(--glass); color: var(--on); }
@@ -589,7 +589,7 @@ button.box > .ic { position: absolute; right: 12px; top: 12px; color: var(--ink3
 .edit.val:active { transform: none; background: var(--soft2); }
 .edit.val:focus-visible { border-radius: 9px; }
 .row .edit.val { overflow: hidden; }
-.row .x .edit.val { display: inline-block; max-width: calc(100% + 16px); text-overflow: ellipsis; vertical-align: middle; }
+.row .txt .edit.val { display: inline-block; max-width: calc(100% + 16px); text-overflow: ellipsis; vertical-align: middle; }
 .row[aria-current] .edit.val:hover { background: var(--glass); }
 .edit.pen { color: var(--ink3); padding: 5px; border-radius: 8px; line-height: 0; }
 .edit.pen:hover { background: var(--soft2); color: var(--ink); }
